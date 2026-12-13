@@ -1,7 +1,7 @@
 import js from '@eslint/js';
 
 export default [
-  { ignores: ['dist/**', 'node_modules/**'] },
+  { ignores: ['dist/**', 'node_modules/**', 'src/dictionaries.generated.js'] },
   js.configs.recommended,
   {
     files: ['src/**/*.js', 'tests/**/*.js', 'eslint.config.js'],
@@ -16,7 +16,7 @@ export default [
     }
   },
   {
-    files: ['src/app.js'],
+    files: ['src/main.js'],
     languageOptions: { globals: { document: 'readonly' } }
   },
   {

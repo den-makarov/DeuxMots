@@ -1,53 +1,35 @@
 # Application design and milestone status
 
-## Goal
+## Status
 
-Provide a simple way to practice common English and French words through random flashcards. Favor a focused experience over features that require accounts or tracking.
+The application implements English unit-group selection and beginner French topic selection using a generated browser module built from the draft CSVs. It includes reveal and next controls, session-only shuffling, coverage messages and English dictionary searches. It has no accounts, backend or persistent progress. Public samples include IPA for both languages. Alternative dictionaries may supply IPA and explicit French dictionary URLs.
 
-## Initial experience
+Public builds contain ten English sample words across three groups and ten French sample words across three small topic groups. Full personal collections live in the ignored `data/private/` directory and are chosen explicitly when building. The public dummy/sample CSVs are always the default for `make build`. Select a full dictionary folder explicitly with `make build DICTIONARY_DIR=data/private` (or an absolute folder path); the same argument works with `start`, `check`, and `package`. Individual language CSV paths are also configurable. Incomplete-entry filtering and duplicate handling apply to whichever collection is selected. See [dictionary inputs](../data/README.md) and [the dictionary design](dictionary-design.md).
 
-1. Open the application and see a randomly selected word in the chosen direction.
-2. Reveal the translation by tapping the card or a clearly labeled button.
-3. Choose **Next** to draw another card, initially showing only the prompt.
-4. Switch between English → French and French → English.
+The earlier systemd package was verified on a local network. The 2026-12-14 review passed sample and selected private-input tests, lint, extracted-package HTTP checks, and browser interaction/mobile-layout checks. The software is ready for a bounded internal trial with eligible draft content; deployment of this revision to a Linux systemd service and acceptance on a separate LAN device remain deployment steps. See the [readiness record](deployment-readiness.md). See [the local-network trial guide](user-testing.md) for the acceptance checks and feedback process.
 
-Keep controls usable with touch and keyboard, provide visible focus states, and ensure readable contrast and screen-reader labels. Adapt the layout to mobile and desktop. Avoid word groups, scores, and progress dashboards.
+## Learning experience
 
-## Random selection and state
+The learner is intermediate in English and a beginner in French. The two modes intentionally use different structures:
 
-Load the bundled vocabulary into the browser. Shuffle or sample without replacement within the current session so cards do not repeat until the available set has been exhausted; then reshuffle. Session memory is temporary and resets on reload or closure. Changing direction resets the current deck. No user accounts, server-side state, or persistent learning history are required.
+- **English:** choose a vocabulary group, see an English prompt, then reveal an English meaning, an English example, and a close French analogue. Link to an Oxford dictionary search.
+- **French:** choose a broad beginner topic group, then practice its words. See a French prompt, then reveal its English equivalent and reviewed supporting content when available. Link to the supplied Larousse entry URL, or a Larousse word lookup when no URL is supplied.
 
-## Vocabulary
+Use pronunciation transcriptions when reviewed data is available. Both public sample CSVs contain IPA. Alternative collections may omit it; missing IPA must not prevent a card from working or be invented. French group titles come from the CSV `group` column; `chapter` remains internal metadata. Full French topics target 20–30 eligible cards. Small public samples and older CSVs are exceptions.
 
-The initial target is 3,000 English–French pairs. This is a working scope assumption, not 3,000 independently ranked words in each language. A frequency ranking depends on its corpus; translation is not always one-to-one. Source, licensing, attribution, coverage, and the definition of “common” must be established before publishing.
+Default to English and its first available group. Shuffle the selected group in either language without replacement; reshuffle when exhausted. Switching language or group resets the deck and hides the answer. Session state resets on reload. Handle unavailable, empty, incomplete, or invalid data clearly; only eligible entries enter a practice deck.
 
-Each entry currently has a stable ID, English and French text, and IPA transcription for each language. English prompts link to an Oxford Learner’s Dictionaries search; French prompts link to a selected Larousse entry when a reviewed entry path is available. Part of speech, French gender, alternate translations, and source metadata may be added when useful. Validate required fields, duplicates, and malformed entries; review ambiguous translations and record source licenses. Do not present the dataset as verified until it has been reviewed. In the reverse direction, any alternate translations should be displayed clearly rather than assumed interchangeable.
+Keep controls touch-friendly, responsive, and keyboard accessible, with visible focus, appropriate language labels, readable contrast, and screen-reader announcements. No scores, accounts, or progress dashboard are planned.
 
-## Architecture
+## Data and delivery
 
-- Static HTML, CSS, and client-side JavaScript with no build step.
-- Bundle vocabulary as a local data file; choose cards entirely in the browser.
-- No backend, database, authentication, or external API required.
-- Keep the application independent of a hosting provider. The packaged Python server supports trusted local networks over HTTP; use an HTTPS server or reverse proxy for public hosting.
-- Optional later enhancement: a web app manifest and service worker for Home Screen installation and offline use after the first successful visit. Offline caching adds device storage and must not be confused with persistent learning progress. Test updates and recovery if cached files are removed.
+The English CSV contains grouped terms, meanings, examples and French analogues. The French CSV supplies broad beginner topics in its `group` column. Public samples are intentionally small; alternative and private collections may contain unfinished entries. Review vocabulary, translations, and supporting descriptions before treating the content as complete. Validate IDs, group membership in both languages, required fields and dictionary links; retain incomplete records for review rather than silently treating them as complete. Duplicate French candidates need review before joining their topic deck.
 
-## Delivery and verification
+The application remains static and portable. A Python build step validates the explicitly selected CSVs (public samples by default) and writes a generated JavaScript data module; there is no need for a backend, external API, or persistent state. The packaged Python server serves application assets only and sends no-store headers for updates. It is for trusted local networks over HTTP; public hosting should use HTTPS. Offline installation is deferred.
 
-The initial implementation uses ten unreviewed sample entries, as agreed for this milestone. The larger, licensed dataset and public deployment remain future work.
-
-
-1. Select and document a vocabulary source and redistribution terms; prepare and validate the dataset.
-2. Implement the card, reveal, next, and direction controls with a small responsive layout.
-3. Check both directions, session shuffle and reset, empty or invalid data handling, keyboard operation, and mobile layout.
-4. Deploy the static files to the chosen host over HTTPS; verify a fresh visit and subsequent updates. If offline support is included, test a first online load followed by an offline revisit.
-
-## Hosting decision
-
-A portable tarball and optional systemd installer are available for a local Linux server. The application has been installed as a systemd service on old-lenovo; service restart and successful requests from a local-network browser have been verified by the operator. A public host and domain have not been selected.
+Before release, verify both modes, English and French group selection, deck exhaustion and reset, empty and invalid data, dictionary links, keyboard interaction, narrow screens, and packaged deployment. Report the number of eligible and incomplete entries without claiming the draft collection is complete.
 
 ## Open questions
 
-- Which licensed source will supply the word pairs and translations, and what review standard is appropriate?
-- Offline installation is deferred; reconsider it after the basic app.
-- Which public host and optional custom domain should be used, if public deployment is desired?
-- English → French is the initial default; revisit if learner feedback suggests a first-use choice.
+- Further vocabulary breadth and staged beginner progression are future content enhancements; existing-row review is tracked with the selected dictionary.
+- Public hosting and a domain are deferred; they are not prerequisites for the trusted-LAN internal trial.

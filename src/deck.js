@@ -1,19 +1,7 @@
-export function validateVocabulary(entries) {
-  if (!Array.isArray(entries) || entries.length === 0) throw new Error('The vocabulary is empty or unavailable.');
-  const ids = new Set();
-  const pairs = new Set();
-  for (const entry of entries) {
-    if (!entry || ['id', 'en', 'enIpa', 'fr', 'frIpa'].some(key => typeof entry[key] !== 'string' || !entry[key].trim())) throw new Error('The vocabulary contains an incomplete entry.');
-    const pair = `${entry.en.trim().toLocaleLowerCase()}\u0000${entry.fr.trim().toLocaleLowerCase()}`;
-    const id = entry.id.trim();
-    if (ids.has(id) || pairs.has(pair)) throw new Error('The vocabulary contains duplicate entries.');
-    ids.add(id); pairs.add(pair);
-  }
-  return entries;
-}
-
 export function createDeck(entries, random = Math.random) {
+  if (!Array.isArray(entries) || !entries.length) throw new Error('No cards are available.');
   let remaining = [];
+  let last;
   return {
     reset() { remaining = []; },
     next() {
@@ -23,8 +11,12 @@ export function createDeck(entries, random = Math.random) {
           const j = Math.floor(random() * (i + 1));
           [remaining[i], remaining[j]] = [remaining[j], remaining[i]];
         }
+        // A new cycle must not open with the card that closed the previous one.
+        const end = remaining.length - 1;
+        if (end > 0 && remaining[end] === last) [remaining[0], remaining[end]] = [remaining[end], remaining[0]];
       }
-      return remaining.pop();
+      last = remaining.pop();
+      return last;
     }
   };
 }

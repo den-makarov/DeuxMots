@@ -1,40 +1,68 @@
 # DeuxMots
 
-DeuxMots is a minimal English–French flashcard application. It shows a word and its pronunciation, reveals its translation and pronunciation, and links to Oxford Learner’s Dictionaries for English prompts and Larousse for French prompts.
+DeuxMots is a static vocabulary practice app with English unit groups and beginner French topic groups. Reveal an English meaning, French analogue, and English example in English mode; reveal the English translation and available supporting content in French mode.
 
 ## Try it locally
 
-The app has no runtime dependencies beyond Python 3 and has no build step:
+Python 3.9+ builds the dictionary data and runs the local server:
 
 ```sh
 make start
 ```
 
-Open http://127.0.0.1:8000, then use `make stop` when finished. JavaScript modules require a web server; opening the HTML file directly may not work. `make tests` requires Node.js and npm. For linting, use Node.js 20.19+, 22.13+, or 24+ (ESLint does not support Node.js 21 or 23), run `npm ci` once, then `make lint`. See the distribution instructions below for deployment.
+Open http://127.0.0.1:8000 and use `make stop` when finished. `make start` automatically builds the data module. Run `make build` again after editing CSVs, then reload the browser. Use a web server rather than opening the HTML file directly.
 
-## Current scope
+`make tests` requires Python 3.9+, Node.js, and npm. For linting use Node.js 20.19+, 22.13+, or 24+, run `npm ci` once, then `make lint`.
 
-- English → French by default, with a French → English option.
-- Cards are shuffled without replacement in memory; switching direction resets the deck. Reloading clears the session.
-- Ten illustrative sample entries, including IPA transcriptions. These have not been independently reviewed for translation or pronunciation accuracy and are not a frequency-ranked dataset.
-- No accounts, backend, database, persistent progress, or offline installation.
+## Learning modes and dictionary data
 
-The intended vocabulary target remains 3,000 pairs, subject to finding a suitable redistributable source and reviewing licensing, attribution, translations, and pronunciations. Oxford links are searches; Larousse links point to selected French entries. Both require an internet connection. New entries need a reviewed `laroussePath` to show a French dictionary link. See [the application design plan](docs/application-design.md).
+- English is the default. Choose a unit group; only groups with complete cards are available. Reveal the meaning, French analogue, and English example. An Oxford search link uses the English prompt.
+- French offers broad topic groups; choose a group before practicing. Reveal the English translation, example and useful explanations where supplied. Public samples include IPA pronunciation in both languages. French cards link to Larousse, using an explicit entry URL when supplied or a word lookup otherwise.
+- Changing language or group resets the deck and hides the answer. Cards do not repeat within a cycle. Reloading clears session state.
+- The editable dictionaries are `data/samples/english-terms.csv` and `data/samples/french-candidates.csv`. They are small original examples for development and demonstration.
+- Default builds include ten English words in three groups (four, three, and three) and ten French words across three small topic groups. Full personal collections belong under the ignored `data/private/` directory and are selected explicitly. CSV rows and IDs are preserved.
+
+`make build` validates the CSVs, prints coverage, and generates `src/dictionaries.generated.js`, which is ignored by Git. CSV headers and language-scoped numeric IDs must be valid and unique. Optional `ipa` columns can supply reviewed pronunciations; an optional French `dictionaryUrl` column accepts reviewed HTTPS Larousse French-entry links and overrides the default word lookup. It keeps incomplete records in the CSVs while excluding them from practice and removes formulaic explanation placeholders from the generated French deck. See the [application design](docs/application-design.md) and [dictionary design](docs/dictionary-design.md).
+
+The data is bundled locally, so practice does not need an external API. Dictionary websites require internet access. There are no accounts, database, persistent learning history, or offline installation. Alternative collections should be reviewed for language accuracy before use.
+
+## Alternative and private dictionaries
+
+The public dummy/sample CSVs in `data/samples` are always the default. `make build` uses them even when full dictionaries are present locally. To select a folder containing your full collections:
+
+```sh
+make build DICTIONARY_DIR=data/private
+make start DICTIONARY_DIR=data/private
+make package DICTIONARY_DIR=data/private
+```
+
+`DICTIONARY_DIR` can be any local folder containing `english-terms.csv` and `french-candidates.csv`, for example `make build DICTIONARY_DIR="/path/to/full-dictionaries"`. Keep private inputs under `data/private` when storing them inside this repository.
+
+Choose independent files with `ENGLISH_CSV=...` and `FRENCH_CSV=...`, or use the generator's `--data-dir`, `--english-csv` and `--french-csv` options. See [dictionary inputs](data/README.md) for the schemas and examples. The converter accepts normalized CSVs rather than downloading vocabulary automatically.
+
+Private inputs, generated browser data and `dist/` stay ignored by Git. A private-data package includes its selected vocabulary for the people using that deployment. A default `make build`, `make start`, or `make package` returns to samples; private input selection is never automatic.
+
+## Real-user testing
+
+The app is ready to deploy for a small invited trial on a trusted local network, using the currently eligible draft words. See the [readiness review](docs/deployment-readiness.md) for verification and remaining target-server acceptance. Use [the user-testing guide](docs/user-testing.md) for release checks, target-server acceptance, and feedback. Each card shows a stable word reference for reporting corrections. The sample dictionary demonstrates the flows. Trial content and language review depend on the selected inputs; pronunciation and French dictionary links are optional.
+
+Run `npm ci` once for the lint dependencies, then `make check` before deployment. This runs the tests, lint, packaging and an extracted-package HTTP smoke check without installing a service. The target machine still needs the installation and device checks in the guide.
 
 ## Hosting
 
-Serve the repository's static files over HTTPS on any static host. The application has been run on old-lenovo and verified in a browser on the local network. The systemd service has been installed and verified serving requests on the local network. No public provider or domain has been selected. Offline caching is not currently included.
+Serve the repository's static files over HTTPS on any static host. The packaged systemd service has been verified serving requests on a local network. No public provider or domain has been selected. Offline caching is not currently included.
 
 ## Make commands and distribution
 
-- `make build` checks the build step (there is nothing to compile).
-- `make tests` runs the Node.js unit tests.
+- `make build` validates CSVs and generates the browser dictionary module.
+- `make tests` builds the data and runs JavaScript and Python tests.
+- `make check` runs tests, lint, packaging and the standalone package smoke check.
 - `make lint` checks JavaScript for common errors and basic style rules using ESLint.
 - `make start` starts a background development server at `http://127.0.0.1:8000`; `make stop` stops that managed server. Override with `make start HOST=0.0.0.0 PORT=8080` to listen on a different interface or port. The PID and log are in `dist/`.
-- `make package` creates `dist/deuxmots.tar.gz`; `make clean` stops the managed development server and removes `dist/`.
+- `make package` creates `dist/deuxmots.tar.gz` with its own deployment README; `make clean` stops the managed development server and removes `dist/` and the generated dictionary module.
 
-To run the package, extract it and run `./run.sh` from its `deuxmots` directory. It requires Python 3, listens on all interfaces on port 8000 by default, and runs in the foreground; override with, for example, `HOST=127.0.0.1 PORT=8080 ./run.sh`. Press Ctrl+C to stop it.
+To run the package, extract it and run `./run.sh` from its `deuxmots` directory. It requires Python 3.9+, listens on all interfaces on port 8000 by default, and runs in the foreground; override with, for example, `HOST=127.0.0.1 PORT=8080 ./run.sh`. Press Ctrl+C to stop it.
 
-On a Linux system using systemd, run `sudo ./install.sh` from the extracted directory. It copies the application to `/opt/deuxmots` and registers `deuxmots.service`; it does not start or enable the service. Use `sudo systemctl start deuxmots`, `sudo systemctl stop deuxmots`, and `sudo systemctl status deuxmots` to manage it, or `sudo systemctl enable deuxmots` to start on boot. To change the host or port, use a systemd override (`sudo systemctl edit deuxmots`) with `[Service]` and `Environment=HOST=...` or `Environment=PORT=...`, then restart the service. Re-running the installer updates the files and unit; restart an already running service afterward. The installer replaces the application files and unit at those paths; back up local changes first.
+On a Linux system using systemd and Python 3.9+ at `/usr/bin/python3`, run `sudo ./install.sh` from the extracted directory. It copies the application to `/opt/deuxmots` and registers `deuxmots.service`; it does not start or enable the service. Use `sudo systemctl start deuxmots`, `sudo systemctl stop deuxmots`, and `sudo systemctl status deuxmots` to manage it, or `sudo systemctl enable deuxmots` to start on boot. To change the host or port, use a systemd override (`sudo systemctl edit deuxmots`) with `[Service]` and `Environment=HOST=...` or `Environment=PORT=...`, then restart the service. Re-running the installer updates the files and unit; restart an already running service afterward. The installer replaces the application files and unit at those paths; back up local changes first. For an update, stop the service before installation and keep the previous tarball for rollback. See [the deployment instructions](docs/package-readme.md).
 
-The included Python server is intended for a trusted local network and does not provide HTTPS or authentication. Restrict access with the host firewall as appropriate; use a suitable HTTPS web server or reverse proxy for public access.
+The included Python server serves only application assets, sends no-store headers for test updates, and is intended for a trusted local network and does not provide HTTPS or authentication. Restrict access with the host firewall as appropriate; use a suitable HTTPS web server or reverse proxy for public access.

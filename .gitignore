@@ -5,3 +5,11 @@ coverage/
 .env
 .env.*
 !.env.example
+
+src/dictionaries.generated.js
+__pycache__/
+
+src/dictionaries.generated.tmp
+
+# Full personal dictionaries stay local; public builds use data/samples.
+/data/private/

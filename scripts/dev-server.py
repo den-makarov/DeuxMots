@@ -19,7 +19,10 @@ def running_pid():
         pid = int(STATE.read_text().strip())
         if pid <= 1:
             return None
-        command = subprocess.run(['ps', '-p', str(pid), '-o', 'command='], capture_output=True, text=True, check=False).stdout
+        result = subprocess.run(['ps', '-p', str(pid), '-o', 'command='], capture_output=True, text=True, check=False)
+        if result.stderr.strip():
+            raise RuntimeError(f'Cannot inspect the saved server PID: {result.stderr.strip()}')
+        command = result.stdout
         return pid if MARKER in command and ' serve ' in f' {command} ' else None
     except (OSError, ValueError):
         return None
@@ -32,16 +35,17 @@ def main():
     parser.add_argument('--port', type=int, default=8000)
     args = parser.parse_args()
     if args.action == 'serve':
-        from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-        os.chdir(ROOT)
-        ThreadingHTTPServer((args.host, args.port), SimpleHTTPRequestHandler).serve_forever()
+        from functools import partial
+        from http.server import ThreadingHTTPServer
+        from server import AppHandler
+        ThreadingHTTPServer((args.host, args.port), partial(AppHandler, directory=str(ROOT))).serve_forever()
     elif args.action == 'start':
         if running_pid():
             print('Development server is already running.')
             return
         STATE.parent.mkdir(exist_ok=True)
         with LOG.open('a') as log:
-            process = subprocess.Popen([sys.executable, MARKER, 'serve', '--host', args.host, '--port', str(args.port)], stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            process = subprocess.Popen([sys.executable, MARKER, 'serve', '--host', args.host, '--port', str(args.port)], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         time.sleep(0.3)
         if process.poll() is not None:
             sys.exit(f'Could not start server; see {LOG}.')
@@ -58,4 +62,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except RuntimeError as error:
+        sys.exit(str(error))
