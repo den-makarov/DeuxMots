@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ef">
+  <title>DeuxMots — a little practice, every day</title>
+  <link rel="icon" href="./favicon.ico" sizes="32x32">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <div class="page">
+    <header class="header"><a class="brand" href="./" aria-label="DeuxMots home"><span class="brand-mark">d<span>m</span></span><span>deuxmots<span class="brand-dot">.</span></span></a><span class="header-note">A LITTLE LANGUAGE PRACTICE</span></header>
+    <main>
+      <div class="intro"><div><p class="eyebrow"><span class="sparkle">✳</span> A MOMENT FOR WORDS</p><h1>One word at a time<span>.</span></h1><p class="subtitle">A little practice goes a long way.</p></div><div class="intro-decoration" aria-hidden="true">bonjour<br><span>hello</span></div></div>
+      <section class="practice" aria-label="Flashcard practice">
+        <div class="practice-top"><div><p class="section-label">YOUR FLASHCARD</p><p class="section-caption">Take your time. You’ve got this.</p></div><div class="direction-control"><label for="direction">DIRECTION</label><select id="direction"><option value="en-fr">English → French</option><option value="fr-en">French → English</option></select></div></div>
+        <div id="error" class="error" role="alert" hidden></div>
+        <div id="flashcard" class="flashcard" aria-live="polite" aria-atomic="true">
+          <div class="card-top"><span id="prompt-language" class="language-pill"></span><span class="card-star" aria-hidden="true">✳</span></div>
+          <div class="word-area"><p id="prompt-word" class="word"></p><p id="prompt-ipa" class="ipa"></p></div>
+          <div id="answer" class="answer" hidden><span id="answer-language" class="answer-label"></span><p id="answer-word" class="answer-word"></p><p id="answer-ipa" class="ipa"></p><a id="dictionary" class="dictionary" target="_blank" rel="noopener noreferrer">Look up in <span id="dictionary-name"></span> <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a></div>
+          <div id="hint" class="hint"><span aria-hidden="true">✦</span> Ready when you are</div>
+        </div>
+        <div class="actions"><button id="reveal" class="button button-secondary" type="button"><span aria-hidden="true">◉</span> Reveal translation</button><button id="next" class="button button-primary" type="button">Next word <span aria-hidden="true">→</span></button></div>
+        <p class="practice-note"><span aria-hidden="true">✳</span> A small step is still a step.</p>
+      </section>
+    </main>
+    <footer><span>Made for curious minds <span aria-hidden="true">✳</span></span><span>ENGLISH <span class="footer-dot">●</span> FRANÇAIS</span></footer>
+  </div>
+</body>
+</html>

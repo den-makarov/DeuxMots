@@ -1,4 +1,4 @@
-# Application design plan
+# Application design and milestone status
 
 ## Goal
 
@@ -21,17 +21,20 @@ Load the bundled vocabulary into the browser. Shuffle or sample without replacem
 
 The initial target is 3,000 English–French pairs. This is a working scope assumption, not 3,000 independently ranked words in each language. A frequency ranking depends on its corpus; translation is not always one-to-one. Source, licensing, attribution, coverage, and the definition of “common” must be established before publishing.
 
-Represent each entry with a stable ID and English and French text, with optional part of speech, French gender, alternate translations, and source metadata when useful. Validate required fields, duplicates, and malformed entries; review ambiguous translations and record source licenses. Do not present the dataset as verified until it has been reviewed. In the reverse direction, any alternate translations should be displayed clearly rather than assumed interchangeable.
+Each entry currently has a stable ID, English and French text, and IPA transcription for each language. English prompts link to an Oxford Learner’s Dictionaries search; French prompts link to a selected Larousse entry when a reviewed entry path is available. Part of speech, French gender, alternate translations, and source metadata may be added when useful. Validate required fields, duplicates, and malformed entries; review ambiguous translations and record source licenses. Do not present the dataset as verified until it has been reviewed. In the reverse direction, any alternate translations should be displayed clearly rather than assumed interchangeable.
 
 ## Architecture
 
-- Static HTML, CSS, and client-side JavaScript; select tooling during implementation.
+- Static HTML, CSS, and client-side JavaScript with no build step.
 - Bundle vocabulary as a local data file; choose cards entirely in the browser.
 - No backend, database, authentication, or external API required.
-- Keep the build output independent of a hosting provider and serve it over HTTPS.
+- Keep the application independent of a hosting provider. The packaged Python server supports trusted local networks over HTTP; use an HTTPS server or reverse proxy for public hosting.
 - Optional later enhancement: a web app manifest and service worker for Home Screen installation and offline use after the first successful visit. Offline caching adds device storage and must not be confused with persistent learning progress. Test updates and recovery if cached files are removed.
 
 ## Delivery and verification
+
+The initial implementation uses ten unreviewed sample entries, as agreed for this milestone. The larger, licensed dataset and public deployment remain future work.
+
 
 1. Select and document a vocabulary source and redistribution terms; prepare and validate the dataset.
 2. Implement the card, reveal, next, and direction controls with a small responsive layout.
@@ -40,11 +43,11 @@ Represent each entry with a stable ID and English and French text, with optional
 
 ## Hosting decision
 
-A free static hosting service is the default candidate. AWS static hosting is an alternative if an AWS account is desirable. A VPS, including Amazon Lightsail, is possible but adds server configuration, patching, and maintenance. No provider, domain, or deployment method has been selected.
+A portable tarball and optional systemd installer are available for a local Linux server. The application has been installed as a systemd service on old-lenovo; service restart and successful requests from a local-network browser have been verified by the operator. A public host and domain have not been selected.
 
 ## Open questions
 
 - Which licensed source will supply the word pairs and translations, and what review standard is appropriate?
-- Should the first release include offline installation, or should that follow the basic app?
-- Which host and optional custom domain should be used?
-- Should the language direction start in a fixed default or follow an explicit first-use choice?
+- Offline installation is deferred; reconsider it after the basic app.
+- Which public host and optional custom domain should be used, if public deployment is desired?
+- English → French is the initial default; revisit if learner feedback suggests a first-use choice.
