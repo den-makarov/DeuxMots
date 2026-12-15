@@ -75,3 +75,7 @@ The software trial gate is separate from full dictionary completion. A trusted-L
 Follow the [completion task](dictionary-completion-task.md) to close bounded filling tasks only when their saved fields and recorded review/source evidence agree. Integration is not closure. Keep source exceptions and separate curation/expansion follow-ups visible in ignored private task records; public design documentation must not reproduce the full dictionaries or private per-word audits.
 
 Pronunciation review may use cached openly licensed lexical evidence. Keep exact source forms separate from editorial stress, notation changes and phrase composition; do not describe derived expressions as independently attested. Retain applicable attribution and data licences in the packaged `THIRD_PARTY_NOTICES.md`. Existing-row completion is separate from optional vocabulary expansion and target-server acceptance.
+
+## Planned database migration
+
+See the [self-hosted WiktApi migration plan](wiktapi-migration-plan.md) for the proposed source/curated database boundary, sense matching, richer pronunciation/example/grammar records, review and publication workflow, and phased acceptance criteria. Preserve the existing CSV collection and identifiers during bootstrap. CSVs become interchange exports only after an explicit curated-database cutover; they remain the current source of truth until then. WiktApi imports are replaceable reference snapshots, not editable curriculum tables, and the full imported dictionary is not automatically added to practice groups.

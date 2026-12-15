@@ -1,5 +1,7 @@
 # DeuxMots
 
+Planned next milestone: [self-hosted WiktApi dictionary migration](docs/wiktapi-migration-plan.md), preserving the current flashcard flows while adding a richer reviewed content database. This is a design plan; the current setup below remains unchanged.
+
 DeuxMots is a static vocabulary practice app with English unit groups and beginner French topic groups. Reveal an English meaning, French analogue, and English example in English mode; reveal the English translation and available supporting content in French mode.
 
 ## Try it locally

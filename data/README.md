@@ -1,5 +1,7 @@
 # Dictionary inputs
 
+The [WiktApi migration plan](../docs/wiktapi-migration-plan.md) proposes a future curated database and richer lexical sources. These CSV schemas and explicit sample/private selection rules remain the current supported workflow until that migration is implemented.
+
 The public repository contains only small, original sample dictionaries in `samples/`: ten English words in three groups (four, three, and three words) and ten French words across three small topic groups. Samples demonstrate the application and CSV format; they are not a ranked vocabulary course.
 
 ## Select inputs

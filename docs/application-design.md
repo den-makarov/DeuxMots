@@ -33,3 +33,9 @@ Before release, verify both modes, English and French group selection, deck exha
 
 - Further vocabulary breadth and staged beginner progression are future content enhancements; existing-row review is tracked with the selected dictionary.
 - Public hosting and a domain are deferred; they are not prerequisites for the trusted-LAN internal trial.
+
+## Planned next architecture: self-hosted dictionary enrichment
+
+The [WiktApi migration plan](wiktapi-migration-plan.md) describes the proposed next milestone. Keep the current learning flows and add reviewed pronunciation playback and optional details. A self-hosted WiktApi reference database supplies enrichment candidates; a separate DeuxMots curated database owns stable groups, cards, accepted content and provenance. Lexical updates must not automatically replace reviewed learning material.
+
+Migration starts with a compatible static export and adds a read-only application API after content parity and enrichment are validated. The current static implementation and commands remain in effect until those milestones are implemented. Accounts and persistent learner progress remain outside scope; public samples remain the default.
