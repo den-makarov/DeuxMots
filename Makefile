@@ -27,7 +27,7 @@ stop:
 package: build
 	@rm -rf dist/deuxmots
 	@mkdir -p dist/deuxmots
-	@cp index.html style.css favicon.ico dist/deuxmots/
+	@cp index.html style.css favicon.ico apple-touch-icon.png dist/deuxmots/
 	@cp docs/package-readme.md dist/deuxmots/README.md
 	@cp THIRD_PARTY_NOTICES.md dist/deuxmots/
 	@mkdir -p dist/deuxmots/src
@@ -44,3 +44,49 @@ clean: stop
 
 check: tests lint package
 	$(PYTHON) scripts/check_package.py dist/deuxmots.tar.gz
+
+# Explicit staging profile; these do not change the installed service or static defaults.
+COLLECTION ?= samples
+CURATED_DB ?= data/local/curated.sqlite
+RELEASES ?= data/local/releases
+
+.PHONY: dictionary-import dictionary-audit dictionary-diff dictionary-sync dictionary-publish api-start
+
+dictionary-import dictionary-audit dictionary-diff dictionary-sync dictionary-publish:
+	$(PYTHON) scripts/dictionary.py $(patsubst dictionary-%,%,$@) --collection "$(COLLECTION)" --data-dir "$(DICTIONARY_DIR)" --db "$(CURATED_DB)" --releases "$(RELEASES)"
+
+api-start:
+	$(PYTHON) scripts/api_server.py --releases "$(RELEASES)" --host "$(HOST)" --port "$(PORT)"
+
+# The private API workflow is opt-in. Supply the SSH destination on each deploy.
+PRIVATE_ROOT := data/local/private-migration
+PRIVATE_RELEASES := $(PRIVATE_ROOT)/releases
+
+.PHONY: build-private deploy
+build-private: check
+	@test -f "$(PRIVATE_ROOT)/curated.sqlite" || { echo "Import the private collection first (docs/dictionary-workflow.md)." >&2; exit 1; }
+	$(PYTHON) scripts/dictionary.py publish --collection private --data-dir data/private --db "$(PRIVATE_ROOT)/curated.sqlite" --releases "$(PRIVATE_RELEASES)"
+	$(PYTHON) scripts/package_api.py --collection private --releases "$(PRIVATE_RELEASES)"
+
+deploy:
+	@test "$(origin TARGET)" = "command line" && test -n "$$TARGET" || { echo "Usage: make deploy TARGET=user@server" >&2; exit 1; }
+	@test -f "$(PRIVATE_ROOT)/deuxmots-api.pyz" || { echo "Run make build-private first." >&2; exit 1; }
+	$(PYTHON) scripts/package_api.py --collection private --releases "$(PRIVATE_RELEASES)" --deploy-built --target "$$TARGET"
+
+.PHONY: build-review review
+build-review:
+	$(PYTHON) scripts/review_preview.py
+
+review: build-review
+	$(PYTHON) scripts/api_server.py --releases data/local/review-preview/releases --host 127.0.0.1 --port "$(PORT)"
+
+# Explicit opt-in LAN build with the private contextual drafts.
+ENRICHED_RELEASES := data/local/private-enriched/releases
+.PHONY: build-enriched deploy-enriched
+build-enriched: check
+	$(PYTHON) scripts/review_preview.py --lan
+	$(PYTHON) scripts/package_api.py --collection private --releases "$(ENRICHED_RELEASES)"
+
+deploy-enriched:
+	@test "$(origin TARGET)" = "command line" && test -n "$$TARGET" || { echo "Specify TARGET=user@server" >&2; exit 1; }
+	$(PYTHON) scripts/package_api.py --collection private --releases "$(ENRICHED_RELEASES)" --deploy-built --target "$$TARGET" --port "$(PORT)"

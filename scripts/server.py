@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Serve the application assets for a local-network test deployment."""
 import argparse
+import json
+import re
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 ASSETS = {
-    '/', '/index.html', '/style.css', '/favicon.ico',
-    '/src/main.js', '/src/app.js', '/src/deck.js', '/src/dictionaries.generated.js',
+    '/', '/index.html', '/style.css', '/favicon.ico', '/apple-touch-icon.png',
+    '/src/provider.js', '/src/main.js', '/src/app.js', '/src/deck.js', '/src/dictionaries.generated.js',
     '/THIRD_PARTY_NOTICES.md',
 }
 
@@ -17,11 +19,35 @@ class AppHandler(SimpleHTTPRequestHandler):
     # Show the attribution notice in the browser rather than downloading it.
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, '.md': 'text/plain; charset=utf-8'}
 
+    def handle_one_request(self):
+        # A TLS handshake starts with record type 0x16, never an HTTP method.
+        # Detect it before readline() waits for a newline or logs binary bytes.
+        try:
+            first = self.rfile.peek(1)
+        except (ConnectionResetError, TimeoutError):
+            self.close_connection = True
+            return
+        if first.startswith(b'\x16'):
+            self.close_connection = True
+            if not getattr(self.server, 'reported_tls', False):
+                self.server.reported_tls = True
+                self.log_message('HTTPS probe on HTTP port %s. Use http:// or a TLS proxy.', self.server.server_port)
+            return
+        super().handle_one_request()
+
     def send_head(self):
         # A development checkout also contains Git metadata, CSVs, and scripts.
         # Serve only the files used by the browser, without directory listings.
         path = unquote(urlsplit(self.path).path)
-        if path not in ASSETS:
+        if path == '/apple-touch-icon-precomposed.png':
+            self.path = path = '/apple-touch-icon.png'
+        media = False
+        if re.fullmatch(r'/media/[0-9a-f]{64}\.(ogg|mp3)', path):
+            try:
+                media = path.removeprefix('/media/') in json.loads((Path(self.directory) / 'release-media.json').read_text())
+            except (OSError, ValueError):
+                pass
+        if path not in ASSETS and not media:
             self.send_error(404, 'File not found')
             return None
         # Ignore validators from browsers that cached an earlier server version.

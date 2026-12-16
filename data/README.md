@@ -41,6 +41,11 @@ An optional `--output` chooses a generated module location; the app expects the 
 
 English requires `id`, `unit`, `term`, `meaning`, `french analogue`, and `use example eng`. `unit` is a human-readable English group name. Entries need all these fields to appear in practice. Keep numeric IDs unique and stable within each language; do not renumber an existing collection during edits.
 
+English CSVs without course columns keep their original group IDs under Pre-intermediate → Words.
+To publish more branches, add both `levelId` and `typeId` and fill them for every row using
+the [curriculum keys](../docs/dictionary-design.md#english-curriculum-model). Unit titles can
+repeat across branches. Card IDs must remain unique across all English branches.
+
 French requires `id`, `chapter`, `word`, `translation`, `sentence example`, `explanation eng`, and `explanation fr` headers. Only `word` and `translation` are required for a card to be eligible; supporting text may be empty. `chapter` is internal metadata. Add a `group` column containing a broad topic name for every row. Older files without that column use one fallback group, Beginner French; an explicitly blank group is rejected. Group titles are case-sensitive. French exact word/translation duplicates are merged globally, with the first eligible row determining topic membership. Keep duplicate candidates in the same topic.
 
 Both languages accept an optional `ipa` column, without enclosing slashes. All public samples include it: British English for English prompts and standard French for French prompts. Alternative collections must supply their own pronunciations; the builder does not infer IPA. French also accepts an optional `dictionaryUrl` with a reviewed HTTPS Larousse French-entry URL. When absent, the app links to Larousse using the URL-encoded French prompt; phrases or inflected forms may require a dictionary search. Use standard CSV quoting for commas, quotes, or multiline fields. The builder rejects malformed rows and duplicate IDs, reports incomplete entries, merges repeated French word/translation pairs, and writes the generated module atomically.

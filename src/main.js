@@ -1,9 +1,13 @@
 try {
-  const [{ mountApp }, { dictionaries }] = await Promise.all([
-    import('./app.js'),
-    import('./dictionaries.generated.js')
-  ]);
-  mountApp(document, dictionaries);
+  const { mountApp } = await import('./app.js');
+  if (document.documentElement.dataset.source === 'api') {
+    const { apiProvider } = await import('./provider.js');
+    const provider = await apiProvider();
+    mountApp(document, provider.data, provider);
+  } else {
+    const { dictionaries } = await import('./dictionaries.generated.js');
+    mountApp(document, dictionaries);
+  }
 } catch {
   const error = document.getElementById('error');
   error.textContent = 'The flashcards could not be loaded. Please reload the page or contact the administrator.';

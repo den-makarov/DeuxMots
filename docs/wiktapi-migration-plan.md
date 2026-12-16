@@ -1,12 +1,12 @@
 # Self-hosted WiktApi migration plan
 
-Status: proposed implementation plan, 2026-12-14. No service, database, application data source or deployment has been changed by this document.
+Status: implementation in progress; private-collection product scope updated 2026-12-16. Static deployment remains the default. Milestone completion requires the evidence below.
 
 ## Outcome and scope
 
 Use self-hosted WiktApi as a rich lexical reference for English and French, with a separate curated DeuxMots database selecting the material used in lessons. Preserve the current language/group selectors, card, reveal/next behaviour, keyboard access, responsive layout and session-only shuffling. Keep English unit groups and beginner French topics deliberately different.
 
-The target is a larger, maintainable dictionary with multiple senses, definitions, examples, translations, grammar, IPA and pronunciation audio where available. Importing a lexical entry does not automatically add it to a learning group or make it a reviewed card. Existing learning content, stable references and editorial choices must survive the migration.
+The target is richer content for only the words and phrases in the previous private collection, using the now-imported local reference dictionary. Preserve its exact groups, order and memberships; do not expand the curriculum. Select meanings, examples, translations, grammar, IPA and pronunciation audio field by field under the [merge policy](dictionary-design.md#private-collection-merge-policy). Importing a lexical entry does not automatically add it to a learning group or make it a reviewed card. Existing learning content, stable references and editorial choices must survive the migration.
 
 This extends the initial static-release architecture. Accounts, learner tracking, progress storage, a general dictionary search product and an editorial web application are outside this migration. Command-line review/import/export tools are sufficient initially.
 
@@ -19,7 +19,7 @@ Keep two independent SQLite databases with different ownership:
 | WiktApi lexical database | Imported Wiktionary senses, sounds, translations and forms | Replaceable, versioned upstream snapshot; never edit it to curate lessons |
 | DeuxMots curated database | Stable cards/groups, reviewed content, selected source senses/assets, overrides, provenance and release records | Application-owned migrations and explicit editorial promotion |
 | Enrichment worker/CLI | Query WiktApi, retain evidence, propose matches, report differences | Operator-run jobs; resumable and idempotent |
-| DeuxMots read-only API | Return approved learning groups and cards in a stable application contract | Read a published content release; no calls to WiktApi while answering learner requests |
+| DeuxMots read-only API | Return publication-eligible learning groups and cards in a stable application contract | Read a published content release; no calls to WiktApi while answering learner requests |
 | Browser | Render selected group and manage the session deck | Load small group payloads; retain current interactions |
 
 ```mermaid
@@ -119,12 +119,12 @@ Keep `mountApp` and deck semantics independent from WiktApi's response schema. A
 Proposed read-only endpoints:
 
 - `GET /api/v1/catalog`: selected published release ID, language/group metadata and coverage.
-- `GET /api/v1/groups/{groupId}/cards?release={releaseId}`: approved cards for one group.
+- `GET /api/v1/groups/{groupId}/cards?release={releaseId}`: publication-eligible cards for one group.
 - `GET /api/v1/cards/{cardId}/details?release={releaseId}`: reviewed additional examples, grammar, pronunciations and source attribution.
 - `GET /media/{assetId}`: reviewed local pronunciation file selected by opaque ID; never an arbitrary remote-URL proxy.
 - `GET /healthz`: process readiness without private content; a separate internal readiness check validates the selected release.
 
-Retain current card fields: `id`, `groupId`, `prompt`, `meaning`, `equivalent`, `example`, `ipa`, optional `dictionaryUrl`, French `explanationFr` and internal `chapter`. Add optional `partOfSpeech`, `gender`, `audio`, details availability and source references through a versioned adapter. Catalogue counts must describe approved cards, not all imported lexical entries.
+Retain current card fields: `id`, `groupId`, `prompt`, `meaning`, `equivalent`, `example`, `ipa`, optional `dictionaryUrl`, French `explanationFr` and internal `chapter`. Add optional `partOfSpeech`, `gender`, `audio`, details availability and source references through a versioned adapter. Catalogue counts must describe publication-eligible cards, not all imported lexical entries.
 
 The provider contract supports current static modules and the API. Group requests are cached by release in memory; preserve shuffling without replacement over the entire selected group. Cancel or discard stale responses after rapid language/group switching. Keep controls/loading/error states accessible and do not display a card from the previously selected group. A group/catalog release mismatch triggers a controlled refresh; a deck must never silently mix releases.
 
@@ -172,7 +172,7 @@ Expected implementation areas: `scripts/build_dictionary.py` export adapter, new
 | Step | Deliverable | Exit criteria |
 | --- | --- | --- |
 | 1. Prove pinned self-hosting | Version manifest, tested container/service build, English/French staging database, resource report | Both editions queryable; measured peak disk/RAM/import time and lookup latency on intended hardware; upstream build/configuration discrepancies resolved |
-| 2. Preserve current content | Curated schema/migrations, CSV importer/exporter, stable-ID mapping and baseline export | Every selected row/reference and group preserved; French duplicate aliases retained; same eligible decks/coverage as the current builder; sample/private isolation proven |
+| 2. Preserve current content | Curated schema/migrations, CSV importer/exporter, stable-ID mapping and baseline export | Every selected row/reference and group preserved; English and French duplicate aliases retained; same eligible decks/coverage as the current builder; sample/private isolation proven |
 | 3. Measure and enrich | Source adapter, resumable jobs, candidate matching, review CLI, provenance and audio ingestion | Complete collection coverage report, all rows assigned a result, no silent first-sense selection or overwritten overrides; representative dialect/phrase checks and redistribution metadata validated |
 | 4. Publish enriched static release | Accepted selections, extra material, content manifest, compatible export and notices | Existing practice works without WiktApi running; required field/review parity, clean counts and reproducible release from the selected snapshot; reviewed optional assets available |
 | 5. Switch data loading | Read-only API, static/API providers, optional audio/details controls | Identical deck/reset/reveal/reference behaviour; per-group payloads; stable release handling; unavailable details/audio handled without blocking study |
@@ -193,3 +193,83 @@ Each milestone must cover its whole selected scope before being reported complet
 ## Implementation starting point
 
 Start with milestone 1 only: obtain a pinned upstream checkout, prove the selected-edition staging import and API contract, and record capacity/compatibility findings. Keep the running DeuxMots deployment and completed dictionaries intact. Use that evidence to finalise deployment commands and schema adapters, then execute milestones 2–6 in order. No manual migration of private words into tracked fixtures or public documentation is required.
+
+
+## Review corrections and first-release gate (2026-12-15)
+
+Publication eligibility and linguistic review are independent. Bootstrap records an explicit
+`retained_legacy` publication decision for every currently playable card and leaves linguistic
+review `unreviewed`. Incomplete rows remain `incomplete`; suppressed rows remain `duplicate`
+with a mapping to the retained reference in BOTH languages. Neither is deleted. New fields,
+replacement values and newly eligible cards require an explicit acceptance, reviewer, date,
+reason and reuse decision. A missing lookup never revokes a retained card.
+
+The first release is the ENTIRE explicitly selected existing collection, with accepted additions
+incrementally applied. Audit all source rows, including incomplete and duplicate outcomes.
+Store original CSV bytes, headers, raw cells, row order, metadata and per-row checksums separately
+from the exact builder payload (including filtered French explanations). Internal keys are
+collection + language + reference; displayed references remain unchanged. Groups retain imported
+IDs through renames. English duplicate keys include unit; French duplicate keys are global.
+
+### CSV cutover and subsequent editing
+
+Record SHA-256 of both inputs and each raw row at bootstrap. Before cutover, re-read inputs,
+report added/removed/changed IDs and ordering, and compare their regenerated payload with the
+staged baseline. CSVs remain authoritative. If both a CSV row and a curated selection changed,
+stop for explicit reconciliation; never overwrite either side. Preserve a backup of both revisions
+and record the chosen resolution. Freeze CSV edits for final synchronization, rerun the full
+inventory and payload parity check, then explicitly mark the database canonical. Any changed
+checksum between synchronization and cutover fails. Export raw CSVs and mappings for recovery.
+After cutover reject bootstrap/sync writes. Planned editorial commands are `card-add`,
+`card-correct`, `group-rename` and `membership-move`: each requires collection, stable reference,
+expected revision and an explicit recorded decision. Renames update titles, not IDs; moves
+update membership/order, not card identity. These commands now exist in the opt-in CLI with revision checks and audit records. Do not perform real cutover before the staged acceptance gates pass; see [workflow](dictionary-workflow.md).
+
+### Alignment and coverage
+
+Each accepted detail must identify snapshot, edition, entry, sense fingerprint/identifier,
+part of speech, word form, source locator, original value and reviewer. Examples, translations,
+grammar and pronunciations require their own scope/alignment; headword-only matches are proposals.
+Cross-edition matches require a recorded alignment decision. Preserve current values when unsure.
+Label alternative meanings as alternatives, never merge their examples into the primary sense.
+Measure requested, lookup-found, candidate-available, accepted and actually published counts
+separately for each field and language. Set numerical enrichment targets only after a real
+selected-collection coverage run; zero measured accepted fields is zero enrichment, not success.
+
+### Version 1 wire contract, availability and recovery
+
+JSON responses carry `schemaVersion: 1`, `collection` and immutable `release` identifiers.
+Catalog contains ordered `groups`, `frenchGroups` and legacy `coverage`; group responses contain
+`groupId` and ordered `cards`; details contain `cardId` and accepted `details`. Card fields retain
+the legacy contract. Error JSON is `{error: {code, message}}`: 400 invalid/missing release,
+404 unknown route/group/card, 410 unavailable release, 503 no valid published release.
+Release-pinned requests must never fall through to the current release. Retain every release
+until an operator explicitly expires it; retain the active release and at least its predecessor
+indefinitely. Expired sessions get 410 and an explicit reload path, never mixed decks.
+
+Clients use bounded timeouts and one retry for transport/5xx failures; no retry for 4xx. A failed
+new group load hides the previous card, keeps selectors usable and offers retry. Already loaded
+groups can continue from memory. Do not silently switch collection or release during an outage.
+Static mode is an explicit rollback package generated alongside API JSON from the SAME immutable
+release, including accepted detail text, attribution and selected local audio. It must run without
+CSV inputs, the curated database, WiktApi or API availability. Verify checksums before serving.
+
+Milestone 1 remains a prerequisite to claiming a WiktApi-backed enrichment release. If its
+infrastructure is unavailable, independent offline migration/provider work may proceed behind
+an opt-in profile, but must not be described as verified self-hosting or production cutover.
+
+
+## Implementation status
+
+Offline staging, audited editorial commands, immutable API/static releases and provider/UI support are implemented; see [workflow](dictionary-workflow.md). Public samples only: 20/20 source rows audited and playable with `retained_legacy`, six groups, no accepted upstream additions. Fixture tests do not count as lexical coverage or target-server verification. Real local two-edition import and query verification are complete for English/French word languages (see below). Private-collection coverage and sense review, final runtime verification, production cutover and target-server recovery remain open.
+
+Pinned build and synthetic two-edition smoke proof are recorded in [local proof](wiktapi-proof.md). They do not close the full-edition capacity/coverage gate.
+
+2026-12-16: the real local import now contains 4,209,985 English/French entries from both
+complete source archives, with source hashes, zero skipped selected rows, database integrity
+and count parity verified. The local reference API is queryable; 30/30 public-sample lookups
+matched and 29/30 returned examples. These are candidate counts, with zero accepted fields.
+See [measured proof](wiktapi-proof.md) and [reproduction commands](lexicon-reference.md).
+Original archives preserve other word languages and metadata. Target-server capacity/recovery,
+slim runtime verification, field/sense/licence review and any private collection selection remain
+open; no production deployment or curated cutover occurred.

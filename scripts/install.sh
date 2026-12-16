@@ -15,14 +15,14 @@ if ! /usr/bin/python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/de
 fi
 SOURCE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 DEST=/opt/deuxmots
-for asset in index.html style.css favicon.ico README.md THIRD_PARTY_NOTICES.md run.sh server.py src/main.js src/app.js src/deck.js src/dictionaries.generated.js; do
+for asset in index.html style.css favicon.ico apple-touch-icon.png README.md THIRD_PARTY_NOTICES.md run.sh server.py src/main.js src/provider.js src/app.js src/deck.js src/dictionaries.generated.js; do
   if [ ! -f "$SOURCE/$asset" ]; then
     printf 'Incomplete package: missing %s\n' "$asset" >&2
     exit 1
   fi
 done
 install -d -m 755 "$DEST" "$DEST/src"
-install -m 644 "$SOURCE/index.html" "$SOURCE/style.css" "$SOURCE/favicon.ico" "$SOURCE/README.md" "$SOURCE/THIRD_PARTY_NOTICES.md" "$DEST/"
+install -m 644 "$SOURCE/index.html" "$SOURCE/style.css" "$SOURCE/favicon.ico" "$SOURCE/apple-touch-icon.png" "$SOURCE/README.md" "$SOURCE/THIRD_PARTY_NOTICES.md" "$DEST/"
 install -m 644 "$SOURCE"/src/*.js "$DEST/src/"
 install -m 755 "$SOURCE/run.sh" "$DEST/run.sh"
 install -m 644 "$SOURCE/server.py" "$DEST/server.py"

@@ -1,0 +1,21 @@
+{
+  "repository": "https://github.com/TheAlexLichter/wiktapi.dev.git",
+  "revision": "886100d7fbddb1af4e50f5df414ed04f6522c7e7",
+  "databaseSchemaVersion": 4,
+  "editions": [
+    "en",
+    "fr"
+  ],
+  "observedBuildBase": "node:22@sha256:a9d1a8d55c021ed343f07bf360b214da01a663c00e1ea1ab925e64b296611a31",
+  "runtimeImageDigest": null,
+  "selfHostingVerified": false,
+  "runtimeBase": "node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070",
+  "buildAndSyntheticImportVerified": true,
+  "localProofImageDigest": "sha256:be5ae14e5264fcc73eeaf00e441813429d2ecff1fb0304aa5ba8a37464dfc7c9",
+  "localRealDictionaryVerified": true,
+  "localWordLanguages": [
+    "en",
+    "fr"
+  ],
+  "targetServerVerified": false
+}

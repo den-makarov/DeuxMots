@@ -60,12 +60,16 @@ def check(archive):
                         time.sleep(0.1)
                 else:
                     raise RuntimeError('Packaged server did not start')
-                for asset in ('/', '/style.css', '/favicon.ico', '/src/main.js', '/src/app.js',
-                              '/src/deck.js', '/src/dictionaries.generated.js', '/THIRD_PARTY_NOTICES.md'):
+                for asset in ('/', '/style.css', '/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/src/main.js', '/src/app.js',
+                              '/src/deck.js', '/src/provider.js', '/src/dictionaries.generated.js', '/THIRD_PARTY_NOTICES.md'):
                     for method in ('GET', 'HEAD'):
                         with urlopen(Request(base + asset, method=method), timeout=2) as response:
                             assert response.status == 200, asset
                             assert response.headers['Cache-Control'] == 'no-store', asset
+                            if asset.endswith('.png'):
+                                assert response.headers['Content-Type'] == 'image/png'
+                                if method == 'GET':
+                                    assert response.read().startswith(b'\x89PNG\r\n\x1a\n')
                             if asset.endswith('.js'):
                                 assert 'javascript' in response.headers['Content-Type'], asset
                             if asset.endswith('.md'):
