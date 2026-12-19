@@ -1,5 +1,7 @@
 # Dictionary inputs
 
+The [WiktApi migration plan](../docs/wiktapi-migration-plan.md) proposes a future curated database and richer lexical sources. These CSV schemas and explicit sample/private selection rules remain the current supported workflow until that migration is implemented.
+
 The public repository contains only small, original sample dictionaries in `samples/`: ten English words in three groups (four, three, and three words) and ten French words across three small topic groups. Samples demonstrate the application and CSV format; they are not a ranked vocabulary course.
 
 ## Select inputs
@@ -38,6 +40,11 @@ An optional `--output` chooses a generated module location; the app expects the 
 ## CSV format
 
 English requires `id`, `unit`, `term`, `meaning`, `french analogue`, and `use example eng`. `unit` is a human-readable English group name. Entries need all these fields to appear in practice. Keep numeric IDs unique and stable within each language; do not renumber an existing collection during edits.
+
+English CSVs without course columns keep their original group IDs under Pre-intermediate → Words.
+To publish more branches, add both `levelId` and `typeId` and fill them for every row using
+the [curriculum keys](../docs/dictionary-design.md#english-curriculum-model). Unit titles can
+repeat across branches. Card IDs must remain unique across all English branches.
 
 French requires `id`, `chapter`, `word`, `translation`, `sentence example`, `explanation eng`, and `explanation fr` headers. Only `word` and `translation` are required for a card to be eligible; supporting text may be empty. `chapter` is internal metadata. Add a `group` column containing a broad topic name for every row. Older files without that column use one fallback group, Beginner French; an explicitly blank group is rejected. Group titles are case-sensitive. French exact word/translation duplicates are merged globally, with the first eligible row determining topic membership. Keep duplicate candidates in the same topic.
 

@@ -1,14 +1,30 @@
 import { createDeck } from './deck.js';
 
-export function mountApp(document, data) {
+export function mountApp(document, data, provider = null) {
   const $ = id => document.getElementById(id);
   const language = $('language');
   const group = $('group');
+  const level = $('level');
+  const type = $('type');
+  const curriculum = data?.curriculum || {
+    levels: [{ id: 'pre-intermediate', title: 'Pre-intermediate' }],
+    types: [{ id: 'words', title: 'Words' }],
+    levelId: 'pre-intermediate', typeId: 'words'
+  };
+  const levelOf = item => item.levelId ?? 'pre-intermediate';
+  const typeOf = item => item.typeId ?? 'words';
   let deck;
   let current;
+  let generation = 0;
+  let audio;
+  function stopAudio() {
+    if (audio) { audio.pause(); audio = null; }
+    $('audio-status').hidden = true;
+  }
 
   function selectedGroups() {
-    return language.value === 'en' ? data.groups : data.frenchGroups;
+    if (language.value === 'fr') return data.frenchGroups;
+    return data.groups.filter(item => levelOf(item) === level.value && typeOf(item) === type.value);
   }
 
   function setOptional(id, text) {
@@ -16,16 +32,78 @@ export function mountApp(document, data) {
     $(id).hidden = !text;
   }
 
+  function renderAlternatives(card) {
+    const list = $('sense-list');
+    list.replaceChildren();
+    const senses = Array.isArray(card.alternatives)
+      ? card.alternatives.filter(s => typeof s?.meaning === 'string' && s.meaning.trim()) : [];
+    $('other-meanings').hidden = !senses.length;
+    for (const sense of senses) {
+      const item = document.createElement('li');
+      const gloss = document.createElement('strong');
+      gloss.textContent = [sense.pos, sense.meaning].filter(Boolean).join(' · ');
+      item.append(gloss);
+      for (const [text, lang] of [[sense.equivalent, 'fr'], [sense.example, 'en']]) {
+        if (typeof text !== 'string' || !text) continue;
+        const line = document.createElement('p');
+        line.textContent = text;
+        line.lang = lang;
+        item.append(line);
+      }
+      list.append(item);
+    }
+  }
+
   function showCard() {
+    stopAudio();
     current = deck.next();
+    $('play-audio').hidden = !current.audio;
+    $('play-audio').textContent = current.audio?.dialect ? `Play pronunciation (${current.audio.dialect})` : 'Play pronunciation';
+    $('more-details').open = false;
+    $('more-details').hidden = !current.details?.length;
+    $('details-content').replaceChildren();
+    for (const detail of current.details || []) {
+      const paragraph = document.createElement('p');
+      const labels = { example: 'Additional example', meaning: 'Meaning note', grammar: 'Grammar', audio: 'Pronunciation' };
+      const label = detail.scope === 'alternative' ? 'Alternative meaning' : labels[detail.kind];
+      paragraph.textContent = label ? `${label} · ${detail.text}` : detail.text;
+      paragraph.lang = detail.language || 'en';
+      $('details-content').append(paragraph);
+      const credit = document.createElement('small');
+      credit.textContent = `${detail.attribution} (${detail.license}) `;
+      $('details-content').append(credit);
+      if (detail.source?.startsWith('https://')) {
+        const source = document.createElement('a');
+        source.href = detail.source;
+        source.textContent = 'Source';
+        source.target = '_blank';
+        source.rel = 'noopener noreferrer';
+        $('details-content').append(source);
+      }
+    }
     const english = language.value === 'en';
-    $('prompt-language').textContent = english ? 'ENGLISH' : 'FRANÇAIS';
+    $('prompt-language').textContent = current.batch ? 'UNVERIFIED DRAFT' : english ? 'ENGLISH' : 'FRANÇAIS';
+    const notes = [];
+    if (current.batch) {
+      const names = { meaning: 'meaning', equivalent: 'French', example: 'example', ipa: 'IPA' };
+      for (const [label, keys] of [
+        ['Suggested', current.proposed],
+        ['Check locally', Object.keys(names).filter(key => !current[key] && !current.network.includes(key))],
+        ['Needs research', current.network]
+      ]) {
+        if (keys.length) notes.push(label + ' · ' + keys.map(key => names[key]).join(', '));
+      }
+      if (!notes.length) notes.push('Verify all four fields');
+    }
+    setOptional('review-note', notes.join(' — '));
     $('prompt-word').textContent = current.prompt;
     $('prompt-word').lang = english ? 'en' : 'fr';
     $('card-reference').textContent = `Word reference: ${current.id.toUpperCase()}`;
     setOptional('prompt-ipa', current.ipa ? `/${current.ipa}/` : '');
-    $('answer-label').textContent = english ? 'MEANING' : 'ENGLISH';
-    $('answer-word').textContent = english ? current.meaning : current.equivalent;
+    renderAlternatives(current);
+    $('answer-label').textContent = english
+      ? ['MEANING', current.partOfSpeech?.toUpperCase()].filter(Boolean).join(' · ') : 'ENGLISH';
+    $('answer-word').textContent = english ? current.meaning || 'Meaning pending review' : current.equivalent;
     $('answer-word').lang = 'en';
     setOptional('meaning-extra', english ? '' : current.meaning);
     setOptional('equivalent', english ? current.equivalent : '');
@@ -49,11 +127,47 @@ export function mountApp(document, data) {
   }
 
   function resetDeck() {
+    const request = ++generation;
+    stopAudio();
+    $('retry').hidden = true;
+    $('reveal').setAttribute('aria-expanded', 'false');
+    $('practice-caption').textContent = selectedGroups().find(item => item.id === group.value)?.title || 'Vocabulary';
+    if (provider && group.value) {
+      $('answer').hidden = true;
+      $('flashcard').hidden = true;
+      $('card-reference').hidden = true;
+      $('empty').hidden = true;
+      $('error').hidden = true;
+      $('reveal').disabled = true;
+      $('next').disabled = true;
+      $('practice').setAttribute('aria-busy', 'true');
+      $('coverage').textContent = 'Loading words…';
+      const key = language.value === 'en' ? 'english' : 'french';
+      return provider.cards(group.value).then(cards => {
+        if (request !== generation) return;
+        data[key] = cards;
+        renderDeck();
+      }).catch(error => {
+        if (request !== generation) return;
+        $('error').textContent = error.message;
+        $('error').hidden = false;
+        $('retry').hidden = false;
+        $('coverage').textContent = '';
+      }).finally(() => {
+        if (request === generation) $('practice').setAttribute('aria-busy', 'false');
+      });
+    }
+    $('practice').setAttribute('aria-busy', 'false');
+    renderDeck();
+  }
+
+  function renderDeck() {
     const english = language.value === 'en';
     const cards = (english ? data.english : data.french).filter(card => card.groupId === group.value);
     const selected = selectedGroups().find(item => item.id === group.value);
     const coverage = selected;
     const notes = [`${cards.length} ${cards.length === 1 ? 'word' : 'words'} available`];
+    if (selected?.batches) notes.push('Local review · unverified drafts');
     if (coverage?.incomplete) notes.push(`${coverage.incomplete} ${coverage.incomplete === 1 ? 'entry' : 'entries'} not ready yet`);
     if (coverage?.duplicates) notes.push(`${coverage.duplicates} repeated entries combined`);
     $('coverage').textContent = notes.join(' · ');
@@ -69,8 +183,39 @@ export function mountApp(document, data) {
     showCard();
   }
 
+  function choose(select, items, preferred) {
+    select.replaceChildren();
+    for (const item of items) {
+      const option = document.createElement('option');
+      option.value = item.id;
+      const review = select === level && data.groups.some(g => g.batches && levelOf(g) === item.id);
+      option.textContent = item.title + (review ? ' (review)' : '');
+      select.append(option);
+    }
+    select.value = items.find(item => item.id === preferred)?.id || items[0]?.id || '';
+    select.disabled = items.length < 2;
+    $(select === level ? 'level-control' : 'type-control').hidden = select.disabled;
+  }
+
   function changeLanguage() {
+    const levels = language.value === 'en' ? curriculum.levels.filter(candidate =>
+      data.groups.some(item => item.available && levelOf(item) === candidate.id)) : [];
+    choose(level, levels, curriculum.levelId);
+    return changeLevel(curriculum.typeId);
+  }
+
+  function changeLevel(preferred) {
+    const types = curriculum.types.filter(candidate => data.groups.some(item =>
+      item.available && levelOf(item) === level.value && typeOf(item) === candidate.id));
+    choose(type, types, types.some(item => item.id === preferred) ? preferred : curriculum.typeId);
+    return changeType();
+  }
+
+  function changeType() {
     const english = language.value === 'en';
+    const levelName = curriculum.levels.find(item => item.id === level.value)?.title;
+    const typeName = curriculum.types.find(item => item.id === type.value)?.title;
+    setOptional('course-path', english && levelName && typeName ? `English › ${levelName} › ${typeName}` : '');
     $('group-control').hidden = false;
     $('group-label').textContent = english ? 'ENGLISH GROUP' : 'FRENCH GROUP';
     const groups = selectedGroups();
@@ -83,7 +228,7 @@ export function mountApp(document, data) {
     }
     group.disabled = !groups.some(item => item.available);
     group.value = groups.find(item => item.available)?.id || '';
-    resetDeck();
+    return resetDeck();
   }
 
   try {
@@ -101,7 +246,30 @@ export function mountApp(document, data) {
       // Keep focus on the reveal control for keyboard and screen-reader users.
     });
     $('next').addEventListener('click', showCard);
+    $('retry').addEventListener('click', resetDeck);
+    $('play-audio').addEventListener('click', async () => {
+      stopAudio();
+      if (!current?.audio) return;
+      const playingCard = current;
+      let playback;
+      const failed = () => {
+        if (audio !== playback || current !== playingCard) return;
+        $('audio-status').textContent = 'Pronunciation is unavailable. You can keep practicing.';
+        $('audio-status').hidden = false;
+      };
+      try {
+        playback = new globalThis.Audio(current.audio.path);
+        audio = playback;
+        playback.addEventListener('error', failed);
+        await playback.play();
+      } catch {
+        if (!playback) playback = null;
+        failed();
+      }
+    });
     language.addEventListener('change', changeLanguage);
+    level.addEventListener('change', () => changeLevel(type.value));
+    type.addEventListener('change', changeType);
     group.addEventListener('change', resetDeck);
   } catch (error) {
     $('error').textContent = `We couldn’t load the flashcards. ${error.message}`;

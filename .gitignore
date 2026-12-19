@@ -13,3 +13,8 @@ src/dictionaries.generated.tmp
 
 # Full personal dictionaries stay local; public builds use data/samples.
 /data/private/
+
+# Curated staging, private review records and releases (never removed by clean).
+/data/local/
+
+/about.html

@@ -47,6 +47,33 @@ def optional_metadata(row, card):
         card['dictionaryUrl'] = row['dictionaryUrl']
     return card
 
+
+LEVELS = ['elementary', 'pre-intermediate', 'upper-intermediate', 'advanced']
+TYPES = ['words', 'collocations', 'idioms', 'phrasal-verbs']
+DEFAULT = ('pre-intermediate', 'words')
+
+
+def english_unit(row):
+    if 'levelId' not in row and 'typeId' not in row:
+        return (*DEFAULT, row['unit'])
+    if row.get('levelId') not in LEVELS or row.get('typeId') not in TYPES:
+        raise ValueError(f"English entry {row['id']}: supply valid levelId and typeId together")
+    return row['levelId'], row['typeId'], row['unit']
+
+
+def with_curriculum(payload):
+    # Older curated baselines lack placement. Adapt in memory without editing their source.
+    for group in payload['groups']:
+        if 'levelId' not in group and 'typeId' not in group:
+            group['levelId'], group['typeId'] = DEFAULT
+    def options(keys):
+        return [{'id': key, 'title': key.replace('-', ' ').capitalize() if key in TYPES
+                 else key.capitalize()} for key in keys]
+    payload['curriculum'] = {'levels': options(LEVELS), 'types': options(TYPES),
+                             'levelId': DEFAULT[0], 'typeId': DEFAULT[1]}
+    return payload
+
+
 def build(english, french):
     groups, group_map, en_cards, fr_cards = [], {}, [], []
     french_groups, french_group_map = [], {}
@@ -56,19 +83,23 @@ def build(english, french):
     for row in english:
         if not row['unit'] or not row['term']:
             raise ValueError(f'English entry {row["id"]}: missing unit or term')
-        title = row['unit']
-        if title not in group_map:
-            group = {'id': 'en-' + hashlib.sha256(title.encode()).hexdigest()[:16],
+        unit = english_unit(row)
+        level, kind, title = unit
+        if unit not in group_map:
+            # Keep the original ID for every existing unit.
+            identity = title if unit[:2] == DEFAULT else '\0'.join(unit)
+            group = {'id': 'en-' + hashlib.sha256(identity.encode()).hexdigest()[:16],
+                     'levelId': level, 'typeId': kind,
                      'title': title, 'total': 0, 'available': 0, 'incomplete': 0, 'duplicates': 0}
-            group_map[title] = group
+            group_map[unit] = group
             groups.append(group)
-        group = group_map[title]
+        group = group_map[unit]
         group['total'] += 1
         if not all(row[key] for key in ('meaning', 'french analogue', 'use example eng')):
             group['incomplete'] += 1
             report['english']['incomplete'] += 1
             continue
-        key = (title, row['term'].casefold(), row['meaning'].casefold())
+        key = (unit, row['term'].casefold(), row['meaning'].casefold())
         if key in seen:
             group['duplicates'] += 1
             report['english']['duplicates'] += 1
@@ -117,7 +148,7 @@ def build(english, french):
                          'explanationFr': explanation, 'example': row['sentence example']}))
     report['english']['available'] = len(en_cards)
     report['french']['available'] = len(fr_cards)
-    return {'groups': groups, 'frenchGroups': french_groups, 'english': en_cards, 'french': fr_cards, 'coverage': report}
+    return with_curriculum({'groups': groups, 'frenchGroups': french_groups, 'english': en_cards, 'french': fr_cards, 'coverage': report})
 
 
 def main(argv=None):

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f5ef">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <title>DeuxMots — a little practice, every day</title>
   <link rel="icon" href="./favicon.ico" sizes="32x32">
   <link rel="stylesheet" href="./style.css">
@@ -15,23 +16,33 @@
     <main>
       <div class="intro"><div><p class="eyebrow"><span class="sparkle">✳</span> A MOMENT FOR WORDS</p><h1>One word at a time<span>.</span></h1><p class="subtitle">A little practice goes a long way.</p></div><div class="intro-decoration" aria-hidden="true">bonjour<br><span>hello</span></div></div>
       <section id="practice" class="practice" aria-label="Flashcard practice" aria-busy="true">
-        <div class="practice-top"><div><p class="section-label">YOUR FLASHCARD</p><p id="practice-caption" class="section-caption">A little practice, every day.</p></div></div>
+        <div class="practice-top"><div><p class="section-label">YOUR FLASHCARD</p><p id="course-path" hidden></p><p id="practice-caption" class="section-caption">A little practice, every day.</p></div></div>
         <div class="learning-controls">
           <div class="select-control"><label for="language">LEARNING LANGUAGE</label><select id="language" disabled><option value="en">English</option><option value="fr" lang="fr">Français</option></select></div>
+          <div id="level-control" class="select-control" hidden><label for="level">LEVEL</label><select id="level"></select></div>
+          <div id="type-control" class="select-control" hidden><label for="type">VOCABULARY TYPE</label><select id="type"></select></div>
           <div id="group-control" class="select-control"><label id="group-label" for="group">ENGLISH GROUP</label><select id="group" disabled></select></div>
         </div>
         <p id="coverage" class="coverage" role="status">Loading words…</p>
         <p id="empty" class="error" role="status" hidden>No words are available for this selection yet. Try another language or group.</p>
+        <button id="retry" type="button" class="button button-secondary" hidden>Try again</button>
         <div id="error" class="error" role="alert" hidden></div>
         <div id="flashcard" class="flashcard" aria-live="polite" aria-atomic="true" hidden>
           <div class="card-top"><span id="prompt-language" class="language-pill"></span><span class="card-star" aria-hidden="true">✳</span></div>
           <div class="word-area"><p id="prompt-word" class="word"></p><p id="prompt-ipa" class="ipa"></p></div>
+          <button id="play-audio" type="button" class="button button-secondary" hidden>Play pronunciation</button><p id="audio-status" role="status" hidden></p>
           <div id="answer" class="answer" hidden>
             <span id="answer-label" class="answer-label"></span><p id="answer-word" class="answer-word"></p>
             <p id="meaning-extra" class="meaning-extra" lang="en" hidden></p>
             <div id="equivalent-block" class="answer-detail"><span class="answer-label">FRENCH ANALOGUE</span><p id="equivalent" lang="fr"></p></div>
             <div id="example-block" class="answer-detail"><span class="answer-label">EXAMPLE</span><p id="example"></p></div>
             <p id="explanation-fr" class="meaning-extra" lang="fr" hidden></p>
+            <section id="other-meanings" aria-labelledby="other-title" hidden>
+              <h2 id="other-title" class="answer-label">OTHER MEANINGS</h2>
+              <ol id="sense-list"></ol>
+            </section>
+            <p id="review-note" class="meaning-extra" hidden></p>
+            <details id="more-details" hidden><summary>More details and sources</summary><div id="details-content"></div></details>
             <a id="dictionary" class="dictionary" target="_blank" rel="noopener noreferrer">Look up in <span id="dictionary-name"></span> <span aria-hidden="true">↗</span><span class="sr-only"> (opens in a new tab)</span></a>
           </div>
           <div id="hint" class="hint"><span aria-hidden="true">✦</span> Ready when you are</div>
@@ -42,7 +53,7 @@
       </section>
       <noscript><p class="error">Please enable JavaScript to practice with flashcards.</p></noscript>
     </main>
-    <footer><span>Made for curious minds <span aria-hidden="true">✳</span> · <a href="./THIRD_PARTY_NOTICES.md">Credits &amp; licences</a></span><span>ENGLISH <span class="footer-dot">●</span> FRANÇAIS</span></footer>
+    <footer><span><a href="./about.html">About us</a> · <a href="./THIRD_PARTY_NOTICES.md">Credits &amp; licences</a></span><span>ENGLISH <span class="footer-dot">●</span> FRANÇAIS</span></footer>
   </div>
 </body>
 </html>

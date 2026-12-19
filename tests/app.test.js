@@ -153,3 +153,181 @@ test('English IPA is displayed and French lookup encodes the whole prompt', () =
   assert.equal(e['prompt-ipa'].hidden, true);
   assert.equal(e.dictionary.href, 'https://www.larousse.fr/dictionnaires/francais/caf%C3%A9%20au%20lait');
 });
+
+test('API rapid switching discards stale responses and failed groups hide old cards', async () => {
+  const { document, elements: e } = page();
+  const pending = [];
+  const provider = { cards: id => new Promise((resolve, reject) => pending.push({ id, resolve, reject })) };
+  mountApp(document, { ...data, english: [], french: [] }, provider);
+  assert.equal(e.flashcard.hidden, true);
+  assert.equal(e.reveal.disabled, true);
+  e.group.value = 'b';
+  const switched = e.group.events.change();
+  pending[1].resolve([data.english[2]]);
+  await switched;
+  assert.equal(e['prompt-word'].textContent, 'cat');
+  pending[0].resolve([data.english[0]]);
+  await new Promise(resolve => globalThis.setTimeout(resolve, 0));
+  assert.equal(e['prompt-word'].textContent, 'cat');
+  e.group.value = 'a';
+  const failed = e.group.events.change();
+  pending[2].reject(new Error('Unavailable'));
+  await failed;
+  assert.equal(e.flashcard.hidden, true);
+  assert.equal(e.retry.hidden, false);
+  assert.equal(e.reveal.attributes['aria-expanded'], 'false');
+  assert.equal(e['practice-caption'].textContent, 'First');
+  assert.equal(e.language.disabled, false);
+  assert.equal(e.reveal.disabled, true);
+});
+
+test('accepted details stay behind reveal and collapse on next', () => {
+  const { document, elements: e } = page();
+  mountApp(document, { ...data, groups: [data.groups[1]], english: [{ ...data.english[2], details: [
+    { scope: 'alternative', text: 'A different sense', attribution: 'Fixture', license: 'Test', source: 'https://example.org' }
+  ] }] });
+  assert.equal(e.answer.hidden, true);
+  assert.equal(e['more-details'].hidden, false);
+  assert.match(e['details-content'].children[0].textContent, /Alternative meaning/);
+  e.reveal.events.click();
+  assert.equal(e.answer.hidden, false);
+  e['more-details'].open = true;
+  e.next.events.click();
+  assert.equal(e['more-details'].open, false);
+  assert.equal(e.answer.hidden, true);
+});
+
+test('audio failures are optional and playback stops on next and group change', async () => {
+  const { document, elements: e } = page();
+  const previous = globalThis.Audio;
+  const players = [];
+  globalThis.Audio = class {
+    constructor() { this.paused = false; players.push(this); }
+    addEventListener() {}
+    async play() { throw new Error('Unavailable'); }
+    pause() { this.paused = true; }
+  };
+  try {
+    mountApp(document, { ...data, groups: [data.groups[1]], english: [
+      { ...data.english[2], audio: { path: 'media/test.ogg', dialect: 'Test dialect' } }
+    ] });
+    await e['play-audio'].events.click();
+    assert.equal(e['audio-status'].hidden, false);
+    assert.equal(e.next.disabled, false);
+    assert.equal(e.answer.hidden, true);
+    e.next.events.click();
+    assert.equal(players[0].paused, true);
+    assert.equal(e['audio-status'].hidden, true);
+    await e['play-audio'].events.click();
+    e.language.value = 'fr';
+    e.language.events.change();
+    assert.equal(players[1].paused, true);
+    assert.equal(e['play-audio'].hidden, true);
+  } finally {
+    globalThis.Audio = previous;
+  }
+});
+
+test('legacy English shows its course path without redundant selectors', () => {
+  const { document, elements: e } = page();
+  mountApp(document, data);
+  assert.equal(e['course-path'].textContent, 'English › Pre-intermediate › Words');
+  assert.ok(e['level-control'].hidden && e['type-control'].hidden);
+  e.language.value = 'fr';
+  e.language.events.change();
+  assert.ok(e['course-path'].hidden);
+  assert.equal(e.group.value, 'f1');
+});
+
+test('levels scope units and keep the current type when possible', () => {
+  const { document, elements: e } = page();
+  const groups = [
+    ['elementary', 'words'], ['pre-intermediate', 'words'], ['pre-intermediate', 'idioms'],
+    ['advanced', 'idioms'], ['advanced', 'words'], ['upper-intermediate', 'words']
+  ].map(([levelId, typeId], i) => ({ levelId, typeId, title: 'Unit 1', id: String(i), available: i === 5 ? 0 : 1 }));
+  const options = ids => ids.map(id => ({ id, title: id }));
+  const curriculum = { levels: options(['elementary', 'pre-intermediate', 'upper-intermediate', 'advanced']),
+    types: options(['words', 'idioms']), levelId: 'pre-intermediate', typeId: 'words' };
+  const english = groups.slice(0, 5).map(g => ({ ...data.english[0], groupId: g.id, id: 'en:' + g.id, prompt: g.id }));
+  mountApp(document, { ...data, groups, curriculum, english });
+  assert.equal(e.level.children.length, 3);
+  assert.equal(e.group.children.length, 1);
+  assert.equal(e.group.value, '1');
+  e.reveal.events.click();
+  e.type.value = 'idioms';
+  e.type.events.change();
+  assert.equal(e['prompt-word'].textContent, '2');
+  assert.ok(e.answer.hidden);
+  e.level.value = 'advanced';
+  e.level.events.change();
+  assert.equal(e.group.value, '3');
+  e.level.value = 'elementary';
+  e.level.events.change();
+  assert.equal(e.type.value, 'words');
+  assert.ok(e['type-control'].hidden);
+  assert.equal(e.group.value, '0');
+  e.language.value = 'fr';
+  e.language.events.change();
+  assert.ok(e['level-control'].hidden && e['type-control'].hidden);
+  e.language.value = 'en';
+  e.language.events.change();
+  assert.equal(e.group.value, '1');
+});
+
+test('review groups shuffle all batches together and retain missing meanings', () => {
+  const { document, elements: e } = page();
+  const curriculum = { levels: ['elementary', 'pre-intermediate'].map(id => ({ id, title: id })),
+    types: [{ id: 'words', title: 'Words' }], levelId: 'pre-intermediate', typeId: 'words' };
+  const groups = [...data.groups, { id: 'review', levelId: 'elementary', title: 'First', available: 2, batches: ['one', 'two'] },
+    { id: 'other', levelId: 'elementary', title: 'Second', available: 1, batches: ['three'] }];
+  const drafts = ['one', 'two', 'three'].map((batch, i) => ({
+    id: 'en:elementary:' + i, batch, prompt: batch, groupId: i === 2 ? 'other' : 'review',
+    meaning: i ? 'Candidate' : '', equivalent: '', proposed: i ? ['meaning'] : [], network: ['ipa']
+  }));
+  mountApp(document, { ...data, curriculum, groups, english: [...data.english, ...drafts] });
+  assert.equal(e.level.value, 'pre-intermediate');
+  e.level.value = 'elementary';
+  e.level.events.change();
+  assert.equal(e.batch, undefined);
+  assert.match(e.coverage.textContent, /^2 words available/);
+  const seen = new Set();
+  for (let i = 0; i < 2; i++) {
+    assert.ok(e.answer.hidden);
+    const prompt = e['prompt-word'].textContent;
+    seen.add(prompt);
+    e.reveal.events.click();
+    if (prompt === 'one') {
+      assert.match(e['answer-word'].textContent, /pending/);
+      assert.match(e['review-note'].textContent, /Needs research · IPA/);
+    } else {
+      assert.match(e['review-note'].textContent, /Suggested · meaning/);
+    }
+    e.next.events.click();
+  }
+  assert.deepEqual(seen, new Set(['one', 'two']));
+  e.group.value = 'other';
+  e.group.events.change();
+  assert.equal(e['prompt-word'].textContent, 'three');
+  e.language.value = 'fr';
+  e.language.events.change();
+  assert.ok(e['review-note'].hidden);
+  assert.equal(e['prompt-word'].textContent, 'merci');
+});
+
+test('alternative senses stay with their own examples and clear on group changes', () => {
+  const { document, elements: e } = page();
+  const alternatives = [{ pos: 'verb', meaning: 'To guide.', equivalent: 'guider', example: 'Guide the visitors.' },
+    { pos: 'noun', meaning: 'A handbook.' }];
+  mountApp(document, { ...data, english: data.english.map(c => c.groupId === 'a' ? { ...c, alternatives } : c) });
+  assert.ok(e.answer.hidden);
+  e.reveal.events.click();
+  assert.equal(e['other-meanings'].hidden, false);
+  const [first, second] = e['sense-list'].children;
+  assert.deepEqual(first.children.map(x => x.textContent), ['verb · To guide.', 'guider', 'Guide the visitors.']);
+  assert.equal(first.children[1].lang, 'fr');
+  assert.equal(second.children.length, 1);
+  e.group.value = 'b';
+  e.group.events.change();
+  assert.ok(e.answer.hidden && e['other-meanings'].hidden);
+  assert.equal(e['sense-list'].children.length, 0);
+});

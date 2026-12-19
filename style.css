@@ -7,3 +7,36 @@
 .header-note,.subtitle{color:#5c6f61}.eyebrow{color:#566f55}.language-pill{color:#4e674e}footer{color:#596c59}
 
 .hint{color:#5f735b}
+
+#play-audio{flex:none;align-self:center;min-height:44px;padding:8px 16px;margin-top:18px}#audio-status{font-size:13px;text-align:center}#more-details{text-align:left;margin:20px 0;overflow-wrap:anywhere}#more-details summary{cursor:pointer;min-height:44px;padding:12px 0;font-weight:600}#details-content{font-size:14px;line-height:1.5}#details-content a{color:#314f3c}#retry{min-height:44px;padding:8px 16px}
+
+#course-path { margin: 5px 0; color: #314f3c; font-size: 15px; font-weight: 600; }
+@media (min-width: 601px) {
+  .learning-controls:has(#level-control:not([hidden]), #type-control:not([hidden])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .learning-controls:has(#level-control[hidden]):has(#type-control:not([hidden])) #group-control,
+  .learning-controls:has(#type-control[hidden]):has(#level-control:not([hidden])) #group-control {
+    grid-column: 1 / -1;
+  }
+}
+#other-meanings { margin-top: 22px; padding-top: 16px; border-top: 1px solid #dfe8dc; }
+#sense-list { text-align: left; padding-left: 1.6em; margin: 12px auto; max-width: 38rem; line-height: 1.5; overflow-wrap: anywhere; }
+#sense-list li + li { margin-top: 16px; }
+#sense-list p { margin: 4px 0; }
+#sense-list p[lang=fr] { color: #43624d; }
+#sense-list p[lang=en] { font-style: italic; }
+.about { max-width: 680px; margin: 48px auto; line-height: 1.6; }
+.about-lead { font: 22px/1.4 Georgia, serif; margin: 14px 0 28px; }
+.about h2 { font: bold 22px Georgia, serif; margin: 28px 0 10px; }
+.about h2:first-child { margin-top: 0; }
+.about p { margin-top: 0; }
+.about a, .about-link { color: #395e46; text-underline-offset: 3px; }
+.about-link, .about-build { font-size: 14px; }
+.about-build { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; border-top: 1px solid #dfe8dc; margin-top: 24px; padding-top: 20px; }
+.about-build code { white-space: nowrap; }
+@media (max-width: 600px) {
+  .about { margin: 32px auto; }
+  .about-link { font-size: 12px; }
+  footer { flex-wrap: wrap; gap: 12px; }
+}

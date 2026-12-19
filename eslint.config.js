@@ -1,7 +1,7 @@
 import js from '@eslint/js';
 
 export default [
-  { ignores: ['dist/**', 'node_modules/**', 'src/dictionaries.generated.js'] },
+  { ignores: ['dist/**', 'node_modules/**', 'src/dictionaries.generated.js', 'data/local/**'] },
   js.configs.recommended,
   {
     files: ['src/**/*.js', 'tests/**/*.js', 'eslint.config.js'],

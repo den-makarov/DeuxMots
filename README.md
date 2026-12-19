@@ -1,6 +1,20 @@
 # DeuxMots
 
+An opt-in [API dictionary staging workflow](docs/dictionary-workflow.md) now preserves existing cards in immutable API/static releases. The [WiktApi migration plan](docs/wiktapi-migration-plan.md) tracks remaining self-hosting, enrichment and deployment gates. The static setup below remains the default.
+
+The separate [local Wiktionary reference dictionary](docs/lexicon-reference.md) provides real English/French entries, senses, examples and pronunciation metadata from Kaikki dumps. The [private merge workflow](docs/dictionary-workflow.md#local-merge-and-release-verification) explains how to review candidates, publish and verify the API and rollback. Download/import and lookup commands are explicit; reference entries never automatically replace learning cards.
+
 DeuxMots is a static vocabulary practice app with English unit groups and beginner French topic groups. Reveal an English meaning, French analogue, and English example in English mode; reveal the English translation and available supporting content in French mode.
+
+## Version and license
+
+Open **About us** in the footer for the build version, source link and license.
+Builds combine [VERSION](VERSION) with the first seven characters of the Git commit.
+Source copies without Git or an archive commit use `local` in place of the hash.
+The application version is separate from the immutable dictionary release ID.
+
+The original application code is available under the [MIT License](LICENSE).
+See [third-party notices](THIRD_PARTY_NOTICES.md) for dictionary and media terms.
 
 ## Try it locally
 
@@ -26,7 +40,51 @@ Open http://127.0.0.1:8000 and use `make stop` when finished. `make start` autom
 
 The data is bundled locally, so practice does not need an external API. Dictionary websites require internet access. There are no accounts, database, persistent learning history, or offline installation. Alternative collections should be reviewed for language accuracy before use.
 
+## Local review batches
+
+Run `make review PORT=8002` and open http://127.0.0.1:8002/ on this computer.
+Select an English level marked **(review)**, then a group. The deck includes every draft in that group.
+Reveal shows the lesson meaning first. Other meanings can include their own part of speech,
+French equivalent and example. All additions in this preview are unverified drafts.
+The preview is read-only. Stop it with Ctrl+C. Use `make build-review` to build without serving.
+
+This requires a verified current private API release, the three additional level CSVs
+in `data/private/`, and matching `level-enrichment/ledger.jsonl` and `local-review.jsonl`.
+If present, `level-enrichment/context.jsonl` supplies one contextual draft per source row.
+The build checks its level, source ID, term, group and original values against the ledger.
+Rebuild after updating those files together. The separate preview under
+`data/local/review-preview/releases/` contains private drafts. Keep it local.
+Normal sample builds and `make build-private` exclude these batches.
+
+### Enriched private LAN release
+
+To share the labeled drafts on a trusted LAN, use the separate enriched build. It uses the
+current private base release and the contextual review files. The API bundle is stored under
+`data/local/private-enriched/`. The private ledger, task files and source database stay local.
+
+```sh
+make build-enriched
+make deploy-enriched TARGET=user@server PORT=8000
+```
+
+Deployment restarts the user service and checks the release ID on the selected HTTP port.
+The standard `make deploy` uses the regular private bundle and excludes the draft levels.
+
 ## Alternative and private dictionaries
+
+For the [imported private API collection](docs/dictionary-workflow.md#single-directory-linux-updates), run:
+
+```sh
+make clean
+make build-private
+make deploy TARGET=user@server
+```
+
+Cleaning is optional. It preserves the curated database, releases and last API package.
+`build-private` runs the standard sample checks, verifies and publishes the private collection,
+then builds `data/local/private-migration/deuxmots-api.pyz`. Stop if the build fails.
+`deploy` sends the built package unchanged over SSH. Supply the destination on each invocation.
+Rebuild after changes. The static CSV workflow below remains separate.
 
 The public dummy/sample CSVs in `data/samples` are always the default. `make build` uses them even when full dictionaries are present locally. To select a folder containing your full collections:
 

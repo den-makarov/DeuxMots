@@ -22,6 +22,18 @@ def french(id='1', word='Bonjour', **changes):
 
 
 class DictionaryTests(unittest.TestCase):
+    def test_units_with_repeated_titles_are_scoped_by_course(self):
+        rows = [english(), english('2', levelId='advanced', typeId='idioms'),
+                english('3', levelId='advanced', typeId='words'),
+                english('4', levelId='pre-intermediate', typeId='words')]
+        result = module.build(rows, [])
+        self.assertEqual(len({c['groupId'] for c in result['english']}), 3)
+        self.assertEqual(result['groups'][0]['id'], module.build([english()], [])['groups'][0]['id'])
+        self.assertEqual(result['groups'][0]['duplicates'], 1)
+        for invalid in [english(levelId='advanced'), english(levelId='unknown', typeId='words')]:
+            with self.assertRaises(ValueError):
+                module.build([invalid], [])
+
     def test_groups_coverage_and_deduplication(self):
         data = module.build([english(), english('2', **{'meaning': ''}), english('3', 'Other')], [french(), french('2', 'bonjour')])
         self.assertEqual(len(data['groups']), 2)
