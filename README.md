@@ -28,6 +28,8 @@ Open http://127.0.0.1:8000 and use `make stop` when finished. `make start` autom
 
 `make tests` requires Python 3.9+, Node.js, and npm. For linting use Node.js 20.19+, 22.13+, or 24+, run `npm ci` once, then `make lint`.
 
+GitHub Actions runs `npm ci` and `make lint check` on every push to any branch or tag. CI uses a GitHub-hosted Ubuntu runner with Node.js 24, Python 3.12 and the public dictionaries in `data/samples`. The build and package stay on the temporary runner. CI uploads no artifacts.
+
 ## Learning modes and dictionary data
 
 - English is the default. Choose a unit group; only groups with complete cards are available. Reveal the meaning, French analogue, and English example. An Oxford search link uses the English prompt.

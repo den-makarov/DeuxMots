@@ -1,0 +1,29 @@
+name: CI
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Public sample checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DICTIONARY_DIR: data/samples
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Lint, build, run tests and verify the package
+        run: make lint check
