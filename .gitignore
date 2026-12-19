@@ -16,3 +16,5 @@ src/dictionaries.generated.tmp
 
 # Curated staging, private review records and releases (never removed by clean).
 /data/local/
+
+/about.html

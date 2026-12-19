@@ -18,6 +18,7 @@ from urllib.request import urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import dictionary as d
+from build_about import app_version
 from api_server import ReleaseHandler
 from server import AppHandler
 
@@ -126,6 +127,14 @@ class MigrationTests(unittest.TestCase):
             self.assertNotIn('\\x16', logs.getvalue())
             with urlopen(base + '/apple-touch-icon-precomposed.png') as response:
                 self.assertEqual(response.read(), (d.ROOT / 'apple-touch-icon.png').read_bytes())
+            with urlopen(base + '/about.html') as response:
+                page = response.read().decode()
+            self.assertEqual(envelope['appVersion'], app_version())
+            self.assertIn(f"<code>{app_version()}</code>", page)
+            with tarfile.open(root / 'static.tar') as archive:
+                self.assertEqual(page, archive.extractfile('deuxmots/about.html').read().decode())
+            with urlopen(base + '/LICENSE') as response:
+                self.assertEqual(response.read(), (d.ROOT / 'LICENSE').read_bytes())
             with urlopen(base + '/api/v1/catalog') as response:
                 catalog = json.load(response)
             group = catalog['groups'][0]['id']

@@ -26,3 +26,17 @@
 #sense-list p { margin: 4px 0; }
 #sense-list p[lang=fr] { color: #43624d; }
 #sense-list p[lang=en] { font-style: italic; }
+.about { max-width: 680px; margin: 48px auto; line-height: 1.6; }
+.about-lead { font: 22px/1.4 Georgia, serif; margin: 14px 0 28px; }
+.about h2 { font: bold 22px Georgia, serif; margin: 28px 0 10px; }
+.about h2:first-child { margin-top: 0; }
+.about p { margin-top: 0; }
+.about a, .about-link { color: #395e46; text-underline-offset: 3px; }
+.about-link, .about-build { font-size: 14px; }
+.about-build { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; border-top: 1px solid #dfe8dc; margin-top: 24px; padding-top: 20px; }
+.about-build code { white-space: nowrap; }
+@media (max-width: 600px) {
+  .about { margin: 32px auto; }
+  .about-link { font-size: 12px; }
+  footer { flex-wrap: wrap; gap: 12px; }
+}

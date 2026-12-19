@@ -6,6 +6,16 @@ The separate [local Wiktionary reference dictionary](docs/lexicon-reference.md) 
 
 DeuxMots is a static vocabulary practice app with English unit groups and beginner French topic groups. Reveal an English meaning, French analogue, and English example in English mode; reveal the English translation and available supporting content in French mode.
 
+## Version and license
+
+Open **About us** in the footer for the build version, source link and license.
+Builds combine [VERSION](VERSION) with the first seven characters of the Git commit.
+Source copies without Git or an archive commit use `local` in place of the hash.
+The application version is separate from the immutable dictionary release ID.
+
+The original application code is available under the [MIT License](LICENSE).
+See [third-party notices](THIRD_PARTY_NOTICES.md) for dictionary and media terms.
+
 ## Try it locally
 
 Python 3.9+ builds the dictionary data and runs the local server:

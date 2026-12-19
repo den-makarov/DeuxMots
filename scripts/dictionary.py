@@ -308,13 +308,16 @@ def _publish(db, collection, directory, releases):
 
 
 def write_release(releases, collection, revision, payload, identity_decisions, media, notices, metrics):
-    identity = {'collection': collection, 'baseline': revision, 'payload': payload, 'notices': digest(notices.encode()),
+    from build_about import app_version, render_about
+    version = app_version()
+    about = render_about(version).encode()
+    identity = {'about': digest(about), 'collection': collection, 'baseline': revision, 'payload': payload, 'notices': digest(notices.encode()),
                 'decisions': identity_decisions, 'schemaVersion': 1,
                 'application': {name: digest((ROOT / name).read_bytes()) for name in
-                    ('index.html', 'style.css', 'favicon.ico', 'apple-touch-icon.png', 'THIRD_PARTY_NOTICES.md',
+                    ('index.html', 'LICENSE', 'style.css', 'favicon.ico', 'apple-touch-icon.png', 'THIRD_PARTY_NOTICES.md',
                      'src/main.js', 'src/app.js', 'src/deck.js', 'src/provider.js', 'scripts/server.py', 'scripts/run.sh', 'scripts/dictionary.py')}}
     release = digest(encoded(identity))
-    envelope = {'schemaVersion': 1, 'collection': collection, 'release': release, 'data': payload,
+    envelope = {'schemaVersion': 1, 'appVersion': version, 'collection': collection, 'release': release, 'data': payload,
                 'metrics': metrics}
     releases.mkdir(parents=True, exist_ok=True)
     target = releases / release
@@ -325,8 +328,9 @@ def write_release(releases, collection, revision, payload, identity_decisions, m
             (stage / 'release.json').write_bytes(encoded(envelope))
             static = stage / 'static'
             (static / 'src').mkdir(parents=True)
-            for name in ('index.html', 'style.css', 'favicon.ico', 'apple-touch-icon.png', 'THIRD_PARTY_NOTICES.md'):
+            for name in ('index.html', 'LICENSE', 'style.css', 'favicon.ico', 'apple-touch-icon.png', 'THIRD_PARTY_NOTICES.md'):
                 shutil.copyfile(ROOT / name, static / name)
+            (static / 'about.html').write_bytes(about)
             for name in ('main.js', 'app.js', 'deck.js', 'provider.js'):
                 shutil.copyfile(ROOT / 'src' / name, static / 'src' / name)
             (static / 'src/dictionaries.generated.js').write_text('export const dictionaries = ' + json.dumps(payload, ensure_ascii=False) + ';\n')

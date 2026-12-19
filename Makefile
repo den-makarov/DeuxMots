@@ -9,6 +9,7 @@ FRENCH_CSV ?= $(DICTIONARY_DIR)/french-candidates.csv
 
 # Convert editable CSV dictionaries into a portable browser module.
 build:
+	$(PYTHON) scripts/build_about.py
 	$(PYTHON) scripts/build_dictionary.py --english-csv "$(ENGLISH_CSV)" --french-csv "$(FRENCH_CSV)"
 
 tests: build
@@ -27,7 +28,7 @@ stop:
 package: build
 	@rm -rf dist/deuxmots
 	@mkdir -p dist/deuxmots
-	@cp index.html style.css favicon.ico apple-touch-icon.png dist/deuxmots/
+	@cp index.html about.html LICENSE style.css favicon.ico apple-touch-icon.png dist/deuxmots/
 	@cp docs/package-readme.md dist/deuxmots/README.md
 	@cp THIRD_PARTY_NOTICES.md dist/deuxmots/
 	@mkdir -p dist/deuxmots/src
@@ -40,7 +41,7 @@ package: build
 
 clean: stop
 	@rm -rf dist
-	@rm -f src/dictionaries.generated.js
+	@rm -f src/dictionaries.generated.js about.html
 
 check: tests lint package
 	$(PYTHON) scripts/check_package.py dist/deuxmots.tar.gz

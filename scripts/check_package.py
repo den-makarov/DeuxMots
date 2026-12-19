@@ -60,12 +60,19 @@ def check(archive):
                         time.sleep(0.1)
                 else:
                     raise RuntimeError('Packaged server did not start')
-                for asset in ('/', '/style.css', '/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/src/main.js', '/src/app.js',
+                for asset in ('/', '/about.html', '/LICENSE', '/style.css', '/favicon.ico', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/src/main.js', '/src/app.js',
                               '/src/deck.js', '/src/provider.js', '/src/dictionaries.generated.js', '/THIRD_PARTY_NOTICES.md'):
                     for method in ('GET', 'HEAD'):
                         with urlopen(Request(base + asset, method=method), timeout=2) as response:
                             assert response.status == 200, asset
                             assert response.headers['Cache-Control'] == 'no-store', asset
+                            if asset == '/about.html' and method == 'GET':
+                                page = response.read()
+                                assert b'Version <code>' in page and b'{{version}}' not in page
+                                assert b'github.com/den-makarov/DeuxMots' in page
+                            if asset == '/LICENSE' and method == 'GET':
+                                assert response.headers['Content-Type'].startswith('text/plain')
+                                assert b'MIT License' in response.read()
                             if asset.endswith('.png'):
                                 assert response.headers['Content-Type'] == 'image/png'
                                 if method == 'GET':

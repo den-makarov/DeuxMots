@@ -11,13 +11,18 @@ from urllib.parse import unquote, urlsplit
 ASSETS = {
     '/', '/index.html', '/style.css', '/favicon.ico', '/apple-touch-icon.png',
     '/src/provider.js', '/src/main.js', '/src/app.js', '/src/deck.js', '/src/dictionaries.generated.js',
-    '/THIRD_PARTY_NOTICES.md',
+    '/THIRD_PARTY_NOTICES.md', '/about.html', '/LICENSE',
 }
 
 
 class AppHandler(SimpleHTTPRequestHandler):
     # Show the attribution notice in the browser rather than downloading it.
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, '.md': 'text/plain; charset=utf-8'}
+
+    def guess_type(self, path):
+        if Path(path).name == 'LICENSE':
+            return 'text/plain; charset=utf-8'
+        return super().guess_type(path)
 
     def handle_one_request(self):
         # A TLS handshake starts with record type 0x16, never an HTTP method.
