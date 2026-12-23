@@ -49,6 +49,32 @@ GitHub Actions runs `npm ci` and `make lint check` on every push to any branch o
 
 The data is bundled locally, so practice does not need an external API. Dictionary websites require internet access. There are no accounts, database, persistent learning history, or offline installation. Alternative collections should be reviewed for language accuracy before use.
 
+## Resumable draft verification
+
+Use one or more local Codex sessions in the same checkout with the private data present.
+Start or resume each assignment by repeating its prompt in a fresh session after the previous one stops.
+
+| Assignment | Prompt |
+|---|---|
+| Elementary | Use $deuxmots-verify as elementary-1 for level elementary. Continue until exhausted or the session limit approaches. |
+| Upper-intermediate | Use $deuxmots-verify as upper-1 for level upper-intermediate. Continue until exhausted or the session limit approaches. |
+| Advanced | Use $deuxmots-verify as advanced-1 for level advanced. Continue until exhausted or the session limit approaches. |
+| Handoff | Use $deuxmots-review-status to report progress, open claims and remaining issues. |
+
+The [verification skill](.agents/skills/deuxmots-verify/SKILL.md) checks every contextual
+draft and all its alternative meanings offline. Use distinct worker names for concurrent
+sessions. A worker resumes its unfinished record, and other workers may reclaim it after
+30 minutes. Completed records survive restarts. A new session must be started manually.
+
+Run `python3 scripts/verify_drafts.py init` once or to confirm the existing queue.
+Use `python3 scripts/verify_drafts.py status` or the
+[progress skill](.agents/skills/deuxmots-review-status/SKILL.md) for counts.
+The ignored database at `data/private/level-enrichment/verification/progress.sqlite`
+holds the private draft snapshot and per-record decisions. Preserve it across sessions.
+Back it up privately with SQLite's backup API before changing source files. Input changes
+stop the queue to prevent stale decisions. Proposed corrections and unresolved findings
+remain separate from accepted vocabulary and require editorial review.
+
 ## Local review batches
 
 Run `make review PORT=8002` and open http://127.0.0.1:8002/ on this computer.

@@ -1,0 +1,4 @@
+interface:
+  display_name: "DeuxMots Draft Verification"
+  short_description: "Resume offline verification of new vocabulary"
+  default_prompt: "Use $deuxmots-verify to continue reviewing pending draft records."
