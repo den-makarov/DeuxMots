@@ -12,6 +12,12 @@ Open **About us** in the footer for the build version, source link and license.
 Builds combine [VERSION](VERSION) with the first seven characters of the Git commit.
 Source copies without Git or an archive commit use `local` in place of the hash.
 The application version is separate from the immutable dictionary release ID.
+Development uses a suffix such as `0.2-dev`. A release uses `0.2` and tag `v0.2`, then development resumes at `0.3-dev`.
+
+### Codex workflows
+
+- [Create new release](.agents/skills/deuxmots-release/SKILL.md) runs the release checks, publishes the GitHub release and opens the next development cycle.
+- [Let's implement new feature](.agents/skills/deuxmots-feature/SKILL.md) starts a branch for the requested change, tests and verifies it on old-lenovo, then opens a pull request and merges after CI passes.
 
 The original application code is available under the [MIT License](LICENSE).
 See [third-party notices](THIRD_PARTY_NOTICES.md) for dictionary and media terms.
