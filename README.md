@@ -40,6 +40,7 @@ GitHub Actions runs `npm ci` and `make lint check` on every push to any branch o
 
 - English is the default. Choose a unit group; only groups with complete cards are available. Reveal the meaning, French analogue, and English example. An Oxford search link uses the English prompt.
 - French offers broad topic groups; choose a group before practicing. Reveal the English translation, example and useful explanations where supplied. Public samples include IPA pronunciation in both languages. French cards link to Larousse, using an explicit entry URL when supplied or a word lookup otherwise.
+- With more than ten playable groups, choose a range of up to ten by its numbers and first topic. Changing ranges selects the first group in the range. Changing language, level or type returns to the first range.
 - Changing language or group resets the deck and hides the answer. Cards do not repeat within a cycle. Reloading clears session state.
 - The editable dictionaries are `data/samples/english-terms.csv` and `data/samples/french-candidates.csv`. They are small original examples for development and demonstration.
 - Default builds include ten English words in three groups (four, three, and three) and ten French words across three small topic groups. Full personal collections belong under the ignored `data/private/` directory and are selected explicitly. CSV rows and IDs are preserved.

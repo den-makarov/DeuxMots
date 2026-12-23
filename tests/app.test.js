@@ -15,7 +15,7 @@ function page() {
     };
   }
   return { elements, document: {
-    getElementById(id) { return elements[id] ||= element(); },
+    getElementById(id) { return elements[id] ||= { ...element(), id }; },
     createElement() { return element(); }
   } };
 }
@@ -330,4 +330,33 @@ test('alternative senses stay with their own examples and clear on group changes
   e.group.events.change();
   assert.ok(e.answer.hidden && e['other-meanings'].hidden);
   assert.equal(e['sense-list'].children.length, 0);
+});
+
+test('group ranges count playable groups and reset when switching languages', () => {
+  const { document, elements: e } = page();
+  const groups = Array.from({ length: 19 }, (_, i) => ({ id: String(i), title: `Topic ${i}`, available: 1 }));
+  const english = groups.map(g => ({ ...data.english[0], groupId: g.id, prompt: g.title }));
+  mountApp(document, { ...data, groups: [...data.groups, ...groups], english: [...data.english, ...english] });
+  const range = e['group-page'];
+  assert.equal(e['group-page-control'].hidden, false);
+  assert.deepEqual(range.children.map(item => item.textContent), ['1–10 · First', '11–20 · Topic 8', '21 · Topic 18']);
+  assert.equal(e.group.children.length, 10);
+  e.reveal.events.click();
+  range.value = '10';
+  range.events.change();
+  assert.equal(e.answer.hidden, true);
+  assert.equal(e['prompt-word'].textContent, 'Topic 8');
+  assert.equal(e.group.children.length, 10);
+  range.value = '20';
+  range.events.change();
+  assert.equal(e.group.children.length, 1);
+  assert.equal(e['prompt-word'].textContent, 'Topic 18');
+  e.language.value = 'fr';
+  e.language.events.change();
+  assert.equal(e['group-page-control'].hidden, true);
+  assert.equal(e.group.value, 'f1');
+  e.language.value = 'en';
+  e.language.events.change();
+  assert.equal(range.value, '0');
+  assert.equal(e.group.value, 'a');
 });

@@ -4,6 +4,8 @@ export function mountApp(document, data, provider = null) {
   const $ = id => document.getElementById(id);
   const language = $('language');
   const group = $('group');
+  const groupPage = $('group-page');
+  const pageSize = 10;
   const level = $('level');
   const type = $('type');
   const curriculum = data?.curriculum || {
@@ -13,6 +15,7 @@ export function mountApp(document, data, provider = null) {
   };
   const levelOf = item => item.levelId ?? 'pre-intermediate';
   const typeOf = item => item.typeId ?? 'words';
+  let playableGroups;
   let deck;
   let current;
   let generation = 0;
@@ -194,7 +197,7 @@ export function mountApp(document, data, provider = null) {
     }
     select.value = items.find(item => item.id === preferred)?.id || items[0]?.id || '';
     select.disabled = items.length < 2;
-    $(select === level ? 'level-control' : 'type-control').hidden = select.disabled;
+    $(`${select.id}-control`).hidden = select.disabled;
   }
 
   function changeLanguage() {
@@ -218,16 +221,29 @@ export function mountApp(document, data, provider = null) {
     setOptional('course-path', english && levelName && typeName ? `English › ${levelName} › ${typeName}` : '');
     $('group-control').hidden = false;
     $('group-label').textContent = english ? 'ENGLISH GROUP' : 'FRENCH GROUP';
-    const groups = selectedGroups();
+    playableGroups = selectedGroups().filter(item => item.available);
+    const pages = [];
+    for (let start = 0; start < playableGroups.length; start += pageSize) {
+      const end = Math.min(start + pageSize, playableGroups.length);
+      const range = end === start + 1 ? end : `${start + 1}–${end}`;
+      pages.push({ id: String(start), title: `${range} · ${playableGroups[start].title}` });
+    }
+    choose(groupPage, pages, '0');
+    return changeGroupPage();
+  }
+
+  function changeGroupPage() {
+    const start = Number(groupPage.value);
+    const groups = playableGroups.slice(start, start + pageSize);
     group.replaceChildren();
-    for (const item of groups.filter(item => item.available)) {
+    for (const item of groups) {
       const option = document.createElement('option');
       option.value = item.id;
       option.textContent = `${item.title} (${item.available})`;
       group.append(option);
     }
-    group.disabled = !groups.some(item => item.available);
-    group.value = groups.find(item => item.available)?.id || '';
+    group.disabled = groups.length === 0;
+    group.value = groups[0]?.id || '';
     return resetDeck();
   }
 
@@ -270,6 +286,7 @@ export function mountApp(document, data, provider = null) {
     language.addEventListener('change', changeLanguage);
     level.addEventListener('change', () => changeLevel(type.value));
     type.addEventListener('change', changeType);
+    groupPage.addEventListener('change', changeGroupPage);
     group.addEventListener('change', resetDeck);
   } catch (error) {
     $('error').textContent = `We couldn’t load the flashcards. ${error.message}`;
