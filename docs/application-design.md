@@ -75,6 +75,7 @@ Practice coverage stays separate from review counts. Review mode cannot accept o
 - When changing level, keep the chosen type if available. Otherwise prefer Words, then the
   first available type. On a level or type change select the first playable group in that
   branch. Returning from French selects the English default. Reload clears session choices.
+- With more than ten playable groups, choose a range of up to ten by its numbers and first topic. Changing ranges selects the first group in the range. Changing language, level or type returns to the first range.
 - Keep the selectors keyboard accessible and stack them on narrow screens. Changing any
   selection stops playback, conceals the answer and resets the deck. Ignore stale responses
   from previous selections. Shuffle only within the selected group.
