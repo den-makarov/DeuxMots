@@ -1,0 +1,4 @@
+interface:
+  display_name: "DeuxMots Feature"
+  short_description: "Test on old-lenovo and merge after CI passes"
+  default_prompt: "Use $deuxmots-feature to implement and ship my new feature."

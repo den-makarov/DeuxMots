@@ -1,0 +1,4 @@
+interface:
+  display_name: "DeuxMots Release"
+  short_description: "Publish a release and start the next dev version"
+  default_prompt: "Use $deuxmots-release to create a new release."
