@@ -1,0 +1,4 @@
+interface:
+  display_name: "DeuxMots Source Check"
+  short_description: "Confirm reviewed drafts with open dictionaries"
+  default_prompt: "Use $deuxmots-source-check to check reviewed elementary records against open sources."

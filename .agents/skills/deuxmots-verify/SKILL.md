@@ -1,6 +1,6 @@
 ---
 name: deuxmots-verify
-description: "Start or resume offline verification of new DeuxMots English draft records, including alternative senses, using the private per-record queue. Use for actual review work, not status reports or publishing."
+description: "First pass. Start or resume offline verification of new DeuxMots English draft records, including alternative senses, using the private per-record queue. Use for actual review work, not status reports or publishing. Use deuxmots-source-check for records that already have a review."
 ---
 
 # Verify new records
@@ -19,6 +19,7 @@ Run from the DeuxMots checkout containing data/private. Read data/private/level-
 - Consult local evidence independently. Use scripts/lookup_lexicon.py with the exact word or phrase, limiting output to relevant senses. For cited entry IDs, query data/local/lexicon/staging/reference.db read-only (SQLite URI mode=ro), table entries, columns id, word, edition, pos, senses, translations, sounds. Sense indexes are zero-based. Check actual gloss, tags and usage. Rankings, generated links, AI drafts and other agents' claims are insufficient proof.
 - Check that the primary sense fits the lesson and full prompt, the part of speech and register agree, the meaning is accurate and learner-friendly, the French equivalent is idiomatic with matching grammar, and the English example illustrates this exact form and sense. Check British IPA for the entire form, stress and dialect, without surrounding slashes. Reject unsupported dialect assumptions.
 - Check every alternative in order for the same criteria except IPA, including distinctness from the main sense and each other. Review filled fields and gaps. Use original wording for suggestions, preserve attribution and rights, and flag uncertain cases. Never guess, silently skip or bulk-approve.
+- Leave a phrase's missing IPA unresolved without further research. Mark a duplicate, rare or obsolete alternative unresolved with "Drop this alternative." The source check settles both by rule.
 
 ## Checkpoint immediately
 
@@ -38,4 +39,4 @@ Pass one JSON object to `python3 scripts/verify_drafts.py save` via stdin using 
 
 Use "ok" only for independently supported, nonblank values. For any field give either a supported replacement with reason or an unresolved reason and concrete next action. Include evidence for each sense, even if it documents a failed lookup. The queue retains previous values and records reviewer, batch, time and outcome. No outcome is approval for publication.
 
-Confirm save succeeded before moving on. If unsure, use `python3 scripts/verify_drafts.py show en:LEVEL:ID`. Never overwrite a superseding claim. Repeat until the assigned scope is exhausted or a real limit is near. Save the current assessment before claiming another. An abrupt cutoff leaves at most one unsaved record per worker. Finish with status counts and the exact resume command, without private examples.
+Confirm save succeeded before moving on. If unsure, use `python3 scripts/verify_drafts.py show en:LEVEL:ID`. Never overwrite a superseding claim. Repeat until the assigned scope is exhausted or a real limit is near. Save the current assessment before claiming another. An abrupt cutoff leaves at most one unsaved record per worker. Finish with status counts and the exact resume command, without private examples. When a level has no pending records, recommend $deuxmots-source-check for it.

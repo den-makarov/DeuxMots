@@ -39,3 +39,5 @@
   .about-link { font-size: 12px; }
   footer { flex-wrap: wrap; gap: 12px; }
 }
+.verification { margin: 18px 0 0; font-size: 12px; line-height: 1.5; color: #526b5a; }
+.translate { margin: 0; }

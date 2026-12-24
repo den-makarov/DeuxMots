@@ -139,7 +139,7 @@ buttons have accessible names identifying language/dialect; playback starts only
 Stop audio when moving cards or groups, and allow only one recording at a time. Playback failure
 shows a small retryable status while keeping the card usable; it must not reveal or advance a card.
 Do not silently replace missing recordings with speech synthesis. Keep existing Oxford/Larousse
-links, including selected French entry URLs. Label retained draft content accurately; acceptance
+links, including selected French entry URLs, but show Oxford links for single words only. Label retained draft content accurately; acceptance
 of one field does not mark the whole card linguistically reviewed.
 
 ## Data flow and availability

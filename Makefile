@@ -74,18 +74,23 @@ deploy:
 	@test -f "$(PRIVATE_ROOT)/deuxmots-api.pyz" || { echo "Run make build-private first." >&2; exit 1; }
 	$(PYTHON) scripts/package_api.py --collection private --releases "$(PRIVATE_RELEASES)" --deploy-built --target "$$TARGET"
 
-.PHONY: build-review review
+.PHONY: build-review review review-verified
 build-review:
 	$(PYTHON) scripts/review_preview.py
+
+# Same preview with the source-checked values.
+review-verified:
+	$(PYTHON) scripts/review_preview.py --verified
+	$(PYTHON) scripts/api_server.py --releases data/local/review-preview/releases --host 127.0.0.1 --port "$(PORT)"
 
 review: build-review
 	$(PYTHON) scripts/api_server.py --releases data/local/review-preview/releases --host 127.0.0.1 --port "$(PORT)"
 
-# Explicit opt-in LAN build with the private contextual drafts.
+# Explicit opt-in LAN build with the source-checked private levels.
 ENRICHED_RELEASES := data/local/private-enriched/releases
 .PHONY: build-enriched deploy-enriched
 build-enriched: check
-	$(PYTHON) scripts/review_preview.py --lan
+	$(PYTHON) scripts/review_preview.py --lan --verified
 	$(PYTHON) scripts/package_api.py --collection private --releases "$(ENRICHED_RELEASES)"
 
 deploy-enriched:

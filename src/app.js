@@ -85,10 +85,11 @@ export function mountApp(document, data, provider = null) {
       }
     }
     const english = language.value === 'en';
-    $('prompt-language').textContent = current.batch ? 'UNVERIFIED DRAFT' : english ? 'ENGLISH' : 'FRANÇAIS';
+    $('prompt-language').textContent = current.batch && !current.verification ? 'UNVERIFIED DRAFT' : english ? 'ENGLISH' : 'FRANÇAIS';
+    const starred = key => current[key] && current.unconfirmed?.includes(key) ? `${current[key]} *` : current[key];
     const notes = [];
-    if (current.batch) {
-      const names = { meaning: 'meaning', equivalent: 'French', example: 'example', ipa: 'IPA' };
+    const names = { meaning: 'meaning', equivalent: 'French', example: 'example', ipa: 'IPA' };
+    if (current.batch && !current.verification) {
       for (const [label, keys] of [
         ['Suggested', current.proposed],
         ['Check locally', Object.keys(names).filter(key => !current[key] && !current.network.includes(key))],
@@ -106,18 +107,26 @@ export function mountApp(document, data, provider = null) {
     renderAlternatives(current);
     $('answer-label').textContent = english
       ? ['MEANING', current.partOfSpeech?.toUpperCase()].filter(Boolean).join(' · ') : 'ENGLISH';
-    $('answer-word').textContent = english ? current.meaning || 'Meaning pending review' : current.equivalent;
+    $('answer-word').textContent = english ? starred('meaning') || 'Meaning pending review' : current.equivalent;
     $('answer-word').lang = 'en';
     setOptional('meaning-extra', english ? '' : current.meaning);
-    setOptional('equivalent', english ? current.equivalent : '');
+    setOptional('equivalent', english ? starred('equivalent') : '');
     $('equivalent-block').hidden = !english || !current.equivalent;
     setOptional('example', current.example);
     $('example').lang = english ? 'en' : 'fr';
     $('example-block').hidden = !current.example;
     setOptional('explanation-fr', english ? '' : current.explanationFr);
+    setOptional('verification', current.unconfirmed?.length ? `* ${current.verification}` : '');
+    // Back-translation lets a learner without French compare the result with the meaning.
+    const check = english && current.unconfirmed?.includes('equivalent');
+    $('translate-block').hidden = !check;
+    if (check) $('translate').href = `https://translate.google.com/?sl=fr&tl=en&op=translate&text=${encodeURIComponent(current.equivalent)}`;
+    else $('translate').removeAttribute('href');
     const dictionary = $('dictionary');
+    // Oxford lookups suit single words, not phrases, collocations or phrasal verbs.
+    const headword = current.prompt.trim().replace(/^(the|an?)\s+/i, '');
     const url = english
-      ? `https://www.oxfordlearnersdictionaries.com/search/english/?q=${encodeURIComponent(current.prompt)}`
+      ? !/\s/.test(headword) && `https://www.oxfordlearnersdictionaries.com/search/english/?q=${encodeURIComponent(headword)}`
       : (current.dictionaryUrl || `https://www.larousse.fr/dictionnaires/francais/${encodeURIComponent(current.prompt)}`);
     dictionary.hidden = !url;
     if (url) dictionary.href = url;
@@ -170,7 +179,7 @@ export function mountApp(document, data, provider = null) {
     const selected = selectedGroups().find(item => item.id === group.value);
     const coverage = selected;
     const notes = [`${cards.length} ${cards.length === 1 ? 'word' : 'words'} available`];
-    if (selected?.batches) notes.push('Local review · unverified drafts');
+    if (selected?.batches && !selected.verification) notes.push('Local review · unverified drafts');
     if (coverage?.incomplete) notes.push(`${coverage.incomplete} ${coverage.incomplete === 1 ? 'entry' : 'entries'} not ready yet`);
     if (coverage?.duplicates) notes.push(`${coverage.duplicates} repeated entries combined`);
     $('coverage').textContent = notes.join(' · ');
@@ -191,8 +200,7 @@ export function mountApp(document, data, provider = null) {
     for (const item of items) {
       const option = document.createElement('option');
       option.value = item.id;
-      const review = select === level && data.groups.some(g => g.batches && levelOf(g) === item.id);
-      option.textContent = item.title + (review ? ' (review)' : '');
+      option.textContent = item.title;
       select.append(option);
     }
     select.value = items.find(item => item.id === preferred)?.id || items[0]?.id || '';

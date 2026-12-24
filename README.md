@@ -38,7 +38,7 @@ GitHub Actions runs `npm ci` and `make lint check` on every push to any branch o
 
 ## Learning modes and dictionary data
 
-- English is the default. Choose a unit group; only groups with complete cards are available. Reveal the meaning, French analogue, and English example. An Oxford search link uses the English prompt.
+- English is the default. Choose a unit group; only groups with complete cards are available. Reveal the meaning, French analogue, and English example. An Oxford search link appears for single English words, not for phrases, collocations or phrasal verbs.
 - French offers broad topic groups; choose a group before practicing. Reveal the English translation, example and useful explanations where supplied. Public samples include IPA pronunciation in both languages. French cards link to Larousse, using an explicit entry URL when supplied or a word lookup otherwise.
 - With more than ten playable groups, choose a range of up to ten by its numbers and first topic. Changing ranges selects the first group in the range. Changing language, level or type returns to the first range.
 - Changing language or group resets the deck and hides the answer. Cards do not repeat within a cycle. Reloading clears session state.
@@ -59,12 +59,19 @@ Start or resume each assignment by repeating its prompt in a fresh session after
 | Elementary | Use $deuxmots-verify as elementary-1 for level elementary. Continue until exhausted or the session limit approaches. |
 | Upper-intermediate | Use $deuxmots-verify as upper-1 for level upper-intermediate. Continue until exhausted or the session limit approaches. |
 | Advanced | Use $deuxmots-verify as advanced-1 for level advanced. Continue until exhausted or the session limit approaches. |
+| Source check | Use $deuxmots-source-check as elementary-check-1 for level elementary. Continue until exhausted or the session limit approaches. |
 | Handoff | Use $deuxmots-review-status to report progress, open claims and remaining issues. |
 
 The [verification skill](.agents/skills/deuxmots-verify/SKILL.md) checks every contextual
 draft and all its alternative meanings offline. Use distinct worker names for concurrent
 sessions. A worker resumes its unfinished record, and other workers may reclaim it after
 30 minutes. Completed records survive restarts. A new session must be started manually.
+
+The [source-check skill](.agents/skills/deuxmots-source-check/SKILL.md) is the second pass.
+It compares reviewed records with Wiktionary, FreeDict and Tatoeba. Doubtful cases keep the
+recommended value and an open question under the label `AI-suggested, needs confirmation`.
+`python3 scripts/crosscheck.py fetch` downloads the public datasets once to the ignored `data/local/lexicon/crosscheck.db`. Lookups then run offline, so private
+vocabulary is never sent to a website. First-review decisions are kept unchanged.
 
 Run `python3 scripts/verify_drafts.py init` once or to confirm the existing queue.
 Use `python3 scripts/verify_drafts.py status` or the
@@ -78,9 +85,13 @@ remain separate from accepted vocabulary and require editorial review.
 ## Local review batches
 
 Run `make review PORT=8002` and open http://127.0.0.1:8002/ on this computer.
-Select an English level marked **(review)**, then a group. The deck includes every draft in that group.
+Select Elementary, Upper-intermediate or Advanced, then a group. The deck includes every draft in that group.
 Reveal shows the lesson meaning first. Other meanings can include their own part of speech,
 French equivalent and example. All additions in this preview are unverified drafts.
+Use `make review-verified` to preview the source-checked values instead. Reveal marks each
+item that needs confirmation with `*` and explains it at the bottom of the card:
+`* AI-suggested, needs confirmation`. A link opens the French in Google Translate, back into
+English, for comparison. Only the clicked term is sent. Agreement is a hint, not a source.
 The preview is read-only. Stop it with Ctrl+C. Use `make build-review` to build without serving.
 
 This requires a verified current private API release, the three additional level CSVs
@@ -93,8 +104,9 @@ Normal sample builds and `make build-private` exclude these batches.
 
 ### Enriched private LAN release
 
-To share the labeled drafts on a trusted LAN, use the separate enriched build. It uses the
-current private base release and the contextual review files. The API bundle is stored under
+To share the three additional levels on a trusted LAN, use the separate enriched build. It uses the
+current private base release and the source-checked values, and stops if any check is unfinished.
+Items that still need confirmation keep their `*`. The API bundle is stored under
 `data/local/private-enriched/`. The private ledger, task files and source database stay local.
 
 ```sh
@@ -103,7 +115,7 @@ make deploy-enriched TARGET=user@server PORT=8000
 ```
 
 Deployment restarts the user service and checks the release ID on the selected HTTP port.
-The standard `make deploy` uses the regular private bundle and excludes the draft levels.
+The standard `make deploy` uses the regular private bundle and excludes these levels.
 
 ## Alternative and private dictionaries
 

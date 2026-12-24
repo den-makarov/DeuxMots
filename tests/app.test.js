@@ -360,3 +360,42 @@ test('group ranges count playable groups and reset when switching languages', ()
   assert.equal(range.value, '0');
   assert.equal(e.group.value, 'a');
 });
+
+test('verified review cards star the items that need confirmation', () => {
+  const { document, elements: e } = page();
+  const label = 'AI-suggested, needs confirmation';
+  const card = (id, groupId, verification, unconfirmed) => ({ id, groupId, verification, unconfirmed, proposed: ['meaning'], network: [], batch: 'b',
+    prompt: id, meaning: 'Meaning', equivalent: 'mot', example: '', ipa: '' });
+  const groups = [{ id: 'a', title: 'A', available: 1, batches: ['b'], verification: { agreed: 1 } },
+    { id: 'c', title: 'C', available: 1, batches: ['b'], verification: { [label]: 1 } }];
+  mountApp(document, { ...data, groups, english: [card('one', 'a', 'agreed', []), card('two', 'c', label, ['equivalent'])] });
+  assert.equal(e['prompt-language'].textContent, 'ENGLISH');
+  assert.ok(e.verification.hidden);
+  assert.ok(e['translate-block'].hidden);
+  assert.ok(e['review-note'].hidden);
+  assert.equal(e.equivalent.textContent, 'mot');
+  assert.equal(e.coverage.textContent, '1 word available');
+  assert.doesNotMatch(e.level.children.map(option => option.textContent).join(), /review/);
+  e.group.value = 'c';
+  e.group.events.change();
+  assert.equal(e['prompt-language'].textContent, 'ENGLISH');
+  assert.ok(e.answer.hidden);
+  e.reveal.events.click();
+  assert.ok(!e.answer.hidden);
+  assert.ok(!e.verification.hidden);
+  assert.equal(e.verification.textContent, `* ${label}`);
+  assert.equal(e.equivalent.textContent, 'mot *');
+  assert.ok(!e['translate-block'].hidden);
+  assert.equal(e.translate.href, 'https://translate.google.com/?sl=fr&tl=en&op=translate&text=mot');
+  assert.equal(e['answer-word'].textContent, 'Meaning');
+});
+
+test('Oxford links appear for single words only', () => {
+  for (const [prompt, query] of [['cat', 'cat'], ['well-known', 'well-known'], ['the Internet', 'Internet'],
+    ['carry out', null], ['traffic lights', null], ['the day after tomorrow', null]]) {
+    const { document, elements: e } = page();
+    mountApp(document, { ...data, english: [{ ...data.english[0], prompt }] });
+    assert.equal(e.dictionary.hidden, !query, prompt);
+    if (query) assert.ok(e.dictionary.href.endsWith(`?q=${query}`), prompt);
+  }
+});
