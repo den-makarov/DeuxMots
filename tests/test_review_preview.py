@@ -54,6 +54,22 @@ class ReviewPreviewTests(unittest.TestCase):
             self.assertEqual(card['meaning'], 'First sense')
             self.assertEqual(card['alternatives'][0]['meaning'], 'Second sense')
             self.assertNotIn('evidence', card['alternatives'][0])
+
+            use = lambda value: dict(use=value, sources=['tatoeba:1-2'])  # noqa: E731
+            sense = dict(russian='x', meaning=use('First sense'), equivalent=dict(use='mot', ask='Is it right?'),
+                         example=use('An example.'), pos=use('noun'), ipa={'drop': 'None'})
+            checks = {f'en:{level}:1': ('needs confirmation', [sense, {'drop': 'Duplicate'}]) for level in LEVELS}
+            data = dict(groups=[], english=[], coverage={})
+            pages = attach_review(data, root, checks)
+            card = data['english'][0]
+            self.assertEqual((card['equivalent'], card['ipa'], card['alternatives']), ('mot', '', []))
+            self.assertEqual(card['proposed'], ['equivalent', 'example'])
+            self.assertEqual(card['verification'], 'needs confirmation')
+            self.assertEqual(card['unconfirmed'], ['equivalent'])
+            self.assertEqual(data['groups'][0]['verification'], {'needs confirmation': 1})
+            self.assertIn('https://tatoeba.org/sentences/show/1', pages)
+            with self.assertRaises(ValueError):
+                attach_review(dict(groups=[], english=[], coverage={}), root, {})
             overlay.write_text(json.dumps(drafts[0]))
             with self.assertRaises(ValueError):
                 preview(jobs)

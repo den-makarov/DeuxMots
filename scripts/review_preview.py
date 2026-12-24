@@ -2,6 +2,7 @@
 import argparse
 import json
 import re
+import sqlite3
 from urllib.parse import quote
 
 from build_dictionary import EN_FIELDS, ROOT, build, read_rows, with_curriculum
@@ -16,7 +17,43 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def attach_review(data, directory):
+def load_checks():
+    """Read every finished source check from the private queue without changing it."""
+    from verify_drafts import DB, UNCONFIRMED, fingerprint  # verify_drafts imports this module
+    require(DB.is_file(), 'Missing verification queue')
+    db = sqlite3.connect(DB.as_uri() + '?mode=ro', uri=True)
+    try:
+        require(db.execute('SELECT revision FROM snapshot').fetchone()[0] == fingerprint(),
+                'Draft inputs changed after verification')
+        rows = db.execute('SELECT j.id, c.outcome, c.result FROM jobs j LEFT JOIN checks c USING(id)').fetchall()
+    finally:
+        db.close()
+    require(all(row[1] in ('agreed', UNCONFIRMED) for row in rows), 'Finish the source checks first')
+    return {key: (outcome, json.loads(result)) for key, outcome, result in rows}
+
+
+def apply_check(card, check, pages):
+    """Replace draft values with checked ones and list the fields that differ from the draft."""
+    outcome, senses = check
+    kept = []
+    for sense in senses:
+        if set(sense) == {'drop'}:
+            continue
+        kept.append({field: sense.get(field, {}).get('use', '') for field in
+                     ('meaning', 'equivalent', 'example', 'pos', 'ipa')})
+        for source in sense['example'].get('sources', []):
+            if source.startswith('tatoeba:'):
+                pages.add('https://tatoeba.org/sentences/show/' + source[8:].split('-')[0])
+    main = kept[0]
+    require(main['meaning'] and main['equivalent'], 'A checked card needs a meaning and French')
+    card['proposed'] = [name for name in FIELDS.values() if card[name].strip() != main[name].strip()]
+    card.update({name: main[name] for name in FIELDS.values()}, partOfSpeech=main['pos'], network=[],
+                verification=outcome,
+                unconfirmed=[name for name in FIELDS.values() if 'ask' in senses[0].get(name, {})],
+                alternatives=[{k: s[k] for k in ('meaning', 'equivalent', 'example', 'pos')} for s in kept[1:]])
+
+
+def attach_review(data, directory, checks=None):
     folder = directory / 'level-enrichment'
     context = {}
     overlay = folder / 'context.jsonl'
@@ -106,6 +143,11 @@ def attach_review(data, directory):
                         source = sense['evidence'].get(field, '')
                         if re.fullmatch(r'https://(en|fr)\.wiktionary\.org/wiki/\S+', source):
                             pages.add(source)
+            if checks is not None:
+                require(card['id'] in checks, 'Missing source check')
+                apply_check(card, checks[card['id']], pages)
+                counts = group.setdefault('verification', {})
+                counts[card['verification']] = counts.get(card['verification'], 0) + 1
             cards.append(card)
             pages.update(url for url in item['pages'] if re.fullmatch(r'https://(en|fr)\.wiktionary\.org/wiki/\S+', url))
             pages.add('https://en.wiktionary.org/wiki/' + quote(row['term'], safe=''))
@@ -120,6 +162,7 @@ def attach_review(data, directory):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--lan', action='store_true', help='Build a private LAN release including labeled drafts')
+    parser.add_argument('--verified', action='store_true', help='Show source-checked values from the private queue')
     args = parser.parse_args()
     base = ROOT / 'data/local/private-migration/releases'
     revision = (base / 'current').read_text().strip()
@@ -128,13 +171,16 @@ def main():
     release = verify_release(source)
     require(release['collection'] == 'private', 'Expected private base release')
     data = release['data']
-    pages = attach_review(data, ROOT / 'data/private')
+    pages = attach_review(data, ROOT / 'data/private', load_checks() if args.verified else None)
     static = source / 'static'
     media = {p.name: p.read_bytes() for p in (static / 'media').iterdir() if p.is_file()}
     notices = (static / 'THIRD_PARTY_NOTICES.md').read_text()
     notices += ('\n\nPrivate review drafts include selected and adapted definitions, examples, translations '
                 'and IPA from Wiktionary contributors via Kaikki and WikiPron under CC BY-SA 4.0. '
                 'Entry and history links for reference only.\n' + '\n'.join(pages))
+    if args.verified:
+        notices += ('\n\nExample sentences linked to tatoeba.org are by Tatoeba contributors under CC BY 2.0 FR. '
+                    'Sentence pages name their authors.')
     output = 'private-enriched' if args.lan else 'review-preview'
     if args.lan:
         require((ROOT / 'data/private/level-enrichment/context.jsonl').is_file(), 'Missing enriched drafts')

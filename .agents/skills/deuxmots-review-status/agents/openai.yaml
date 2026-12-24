@@ -1,0 +1,4 @@
+interface:
+  display_name: "DeuxMots Review Progress"
+  short_description: "Report remaining reviews and editorial issues"
+  default_prompt: "Use $deuxmots-review-status to summarize verification progress."
