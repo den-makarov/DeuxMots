@@ -21,6 +21,7 @@ import (
 type Person struct {
 	Subject, Email, Name string
 	Verified             bool
+	Expect               string // Shown on the page, to tell people what should happen.
 }
 
 type grant struct {
@@ -51,7 +52,7 @@ func New(issuer string, people ...Person) (*Provider, error) {
 var choose = template.Must(template.New("").Parse(`<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width"><title>Fake Google</title><h1>Fake Google sign-in</h1>
 <p>For local testing only. Choose a made-up account.</p><ul>
-{{range .}}<li><a href="{{.Link}}">{{.Name}} ({{.Email}}{{if not .Verified}}, unverified{{end}})</a></li>{{end}}</ul></html>`))
+{{range .}}<li><a href="{{.Link}}">{{.Name}} ({{.Email}}{{if not .Verified}}, unverified{{end}})</a>{{with .Expect}} — {{.}}{{end}}</li>{{end}}</ul></html>`))
 
 func (p *Provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {

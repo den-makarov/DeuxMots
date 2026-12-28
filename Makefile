@@ -66,7 +66,7 @@ accounts-demo: server
 	@test -f "$(RELEASES)/current" || { echo "Run make dictionary-import dictionary-publish first." >&2; exit 1; }
 	@mkdir -p dist && cd server && go build -o ../dist/fake-google ./cmd/fake-google
 	@$(SERVER) admin --db "$(ACCOUNTS_DB)" invite invited@example.org 2>/dev/null || true
-	@echo "Open http://localhost:$(PORT)/account and stop with Ctrl+C"
+	@echo "Open http://localhost:$(PORT) and sign in as Invited Learner. The other two people are refused on purpose. Stop with Ctrl+C."
 	@dist/fake-google & fake=$$!; trap 'kill $$fake 2>/dev/null' EXIT; trap 'exit 0' INT TERM; \
 	DEUXMOTS_BASE_URL=http://localhost:$(PORT) DEUXMOTS_TEST_ISSUER=http://127.0.0.1:8099 \
 	DEUXMOTS_GOOGLE_CLIENT_ID=demo DEUXMOTS_GOOGLE_CLIENT_SECRET=demo \
