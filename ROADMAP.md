@@ -1,8 +1,8 @@
 # DeuxMots roadmap
 
-Updated 2026-12-28 · Latest release [v0.2](https://github.com/den-makarov/DeuxMots/releases/tag/v0.2) · Development [0.3-dev](VERSION)
+Updated 2026-12-28 · Latest release [v0.3](https://github.com/den-makarov/DeuxMots/releases/tag/v0.3) · Development [0.4-dev](VERSION)
 
-**v0.2 is closed.** The private LAN deployment passed sample-based acceptance. The public release contains only sample vocabulary. The reduced v0.3 scope is complete and unreleased. Accounts for v0.4 come next.
+**v0.3 is closed.** The private LAN deployment runs on the new Go server. The public release contains only sample vocabulary. Accounts for v0.4 are next, starting with users, invitations and Google sign-in.
 
 This page tracks development priorities and release criteria. Application releases and dictionary publication are separate decisions.
 
@@ -16,6 +16,7 @@ This page tracks development priorities and release criteria. Application releas
 | 2026-12-23 | Started 0.2-dev, added feature and release workflows, and grouped long lists into pages of ten. |
 | 2026-12-24 | Merged resumable draft review, independent source checks and confirmation markers in the review preview. |
 | 2026-12-28 | Released v0.2 with group pagination, resumable review and source-checked LAN builds. Verified the separate private package against all 8,389 new entries. |
+| 2026-12-28 | Released v0.3 with a Go server for the private LAN deployment, protected card IDs, a working reload for expired pages and tested recovery. |
 
 ## English Words review
 
@@ -40,7 +41,7 @@ Run `python3 scripts/verify_drafts.py status` in the private checkout for live c
 
 Release acceptance used sampling. The 2,329 suggestions still awaiting confirmation retain their markers and remain in the editorial backlog.
 
-## v0.3 — migration close-out
+## v0.3 — migration close-out (closed)
 
 Reduced on 2026-12-28 to the work that accounts depend on, including the new server. Every one of the 11,448 cards already has a meaning, translation and example, so another review of every row is not planned.
 
@@ -49,7 +50,6 @@ Reduced on 2026-12-28 to the work that accounts depend on, including the new ser
 - [x] Test [backup, restore and rollback](docs/dictionary-workflow.md#backup-and-recovery) on old-lenovo. A broken update restored v0.2 by itself after 9.7 seconds. Recovery from the backup took under a second. Files, service and catalog were identical afterwards.
 - [x] Confirm locally that practice recovers when the API is unavailable and after a release changes. An expired page now offers a working reload button.
 - [x] Run the private LAN deployment on a [Go server](README.md#go-server) with the same read-only API. This is stage 1 of the [accounts design](docs/accounts-technical-design.md#delivery-order).
-- [ ] Optional. Review British IPA found for 148 of the 3,325 English cards without IPA.
 
 **Pronunciation recordings were dropped on 2026-12-28.** A local pilot found suitable recordings for 3,171 of 11,448 cards (27.7%), 26.4% of English and 72.4% of French, and for few phrases. Learners can use the Oxford and Larousse links or the browser's read-aloud feature. The existing optional audio support stays in place unused.
 
@@ -57,8 +57,9 @@ The [migration plan](docs/wiktapi-migration-plan.md#milestones-and-acceptance-cr
 
 ## v0.4 — user accounts and personalization (planned)
 
-After v0.3, validate the [accounts and personalization requirements](docs/accounts-and-personalization.md) on the private LAN before opening internet access. The [technical design](docs/accounts-technical-design.md) proposes a Go server and lists the [decisions](docs/accounts-technical-design.md#decisions) made so far.
+Validate the [accounts and personalization requirements](docs/accounts-and-personalization.md) on the private LAN before opening internet access. The [technical design](docs/accounts-technical-design.md) proposes a Go server and lists the [decisions](docs/accounts-technical-design.md#decisions) made so far.
 
+- [x] **Stage 1.** Go server with the existing read-only API, released in v0.3.
 - [ ] **4.1–4.3** Add persistent accounts, manual invitations, email/password and Google sign-in with verified linking.
 - [ ] **4.4** Show guests the full course catalog and enforce one demonstration group per language, level and vocabulary type.
 - [ ] **4.5** Add private personal groups and Favorites using stable card IDs.
@@ -72,6 +73,7 @@ Follow v0.4 acceptance with an HTTPS deployment, domain setup, monitoring, backu
 ## Later work
 
 - **P3 · Dictionary enrichment.** Extend senses, examples and IPA from the local reference dictionary, and verify self-hosting on the target hardware. Moved from v0.3.
+- **P3 · British IPA.** Review British IPA found for 148 of the 3,325 English cards without IPA. Optional work moved from v0.3.
 - **P3 · Editorial follow-up.** Resolve outstanding suggestions by level, prioritizing reported mistakes. Recheck the counts after each review cycle.
 - **Proposed v0.6 · Additional courses.** Plan Collocations, Idioms and Phrasal verbs separately under the [course structure](docs/application-design.md#english-levels-and-vocabulary-types). Publish each only after content review and navigation checks.
 
