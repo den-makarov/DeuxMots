@@ -24,6 +24,10 @@ def free_port():
 BUNDLE = '/src/dictionaries.generated.js'
 
 
+# Python takes these names from the operating system, so they vary between computers.
+SAME_TYPE = {'application/javascript': 'text/javascript', 'image/vnd.microsoft.icon': 'image/x-icon'}
+
+
 class Client:
     def __init__(self, command, releases):
         self.port = free_port()
@@ -53,7 +57,8 @@ class Client:
             body = raw if response.status == 200 else None  # Plain error pages may differ.
         names = ('Cache-Control', 'X-Content-Type-Options')
         # Text types may name their encoding. That does not change the content.
-        media = kind.split(';')[0].replace('application/javascript', 'text/javascript') if response.status == 200 else ''
+        media = kind.split(';')[0] if response.status == 200 else ''
+        media = SAME_TYPE.get(media, media)
         return response.status, media, [response.headers.get(n) for n in names], body
 
     def close(self):
