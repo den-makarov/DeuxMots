@@ -46,6 +46,18 @@ clean: stop
 check: tests lint package
 	$(PYTHON) scripts/check_package.py dist/deuxmots.tar.gz
 
+# Go server for the private LAN deployment. The static app and samples do not need Go.
+SERVER := dist/deuxmots-server
+.PHONY: server server-check
+server:
+	@mkdir -p dist
+	cd server && go build -trimpath -o ../$(SERVER) .
+
+server-check: server
+	@test -z "$$(gofmt -l server)" || { echo "Run gofmt -w server" >&2; exit 1; }
+	cd server && go vet ./... && go test -race ./...
+	$(PYTHON) scripts/check_server_parity.py $(SERVER)
+
 # Explicit staging profile; these do not change the installed service or static defaults.
 COLLECTION ?= samples
 CURATED_DB ?= data/local/curated.sqlite
@@ -66,7 +78,7 @@ PRIVATE_ROOT := data/local/private-migration
 PRIVATE_RELEASES := $(PRIVATE_ROOT)/releases
 
 .PHONY: build-private deploy
-build-private: check
+build-private: check server-check
 	@test -f "$(PRIVATE_ROOT)/curated.sqlite" || { echo "Import the private collection first (docs/dictionary-workflow.md)." >&2; exit 1; }
 	$(PYTHON) scripts/dictionary.py publish --collection private --data-dir data/private --db "$(PRIVATE_ROOT)/curated.sqlite" --releases "$(PRIVATE_RELEASES)" --accept-cards $(ACCEPT_CARDS)
 	$(PYTHON) scripts/package_api.py --collection private --releases "$(PRIVATE_RELEASES)"
@@ -91,7 +103,7 @@ review: build-review
 # Explicit opt-in LAN build with the source-checked private levels.
 ENRICHED_RELEASES := data/local/private-enriched/releases
 .PHONY: build-enriched deploy-enriched
-build-enriched: check
+build-enriched: check server-check
 	$(PYTHON) scripts/review_preview.py --lan --verified --accept-cards $(ACCEPT_CARDS)
 	$(PYTHON) scripts/package_api.py --collection private --releases "$(ENRICHED_RELEASES)"
 

@@ -1,6 +1,6 @@
 # v0.4 technical design — accounts and personalization
 
-Updated 2026-12-28. This implements the [requirements](accounts-and-personalization.md). Nothing here is built or deployed yet. See [decisions](#decisions) for what is agreed.
+Updated 2026-12-28. This implements the [requirements](accounts-and-personalization.md). Stage 1 is part of v0.3. The other stages are not built yet. See [decisions](#decisions) for what is agreed.
 
 ## Summary
 
@@ -13,7 +13,7 @@ Updated 2026-12-28. This implements the [requirements](accounts-and-personalizat
 
 | Today | Consequence for v0.4 |
 | --- | --- |
-| `scripts/api_server.py` uses Python's standard `http.server`, without HTTPS or sessions | Serve the account-enabled deployment through a production server behind HTTPS. |
+| The API server has no HTTPS or sessions | Serve the account-enabled deployment through a production server behind HTTPS. |
 | The updater replaces the whole `~/deuxmots-api` folder and stops on unexpected files | Personal data must live elsewhere, or an update would fail or delete it. |
 | The server has no installed packages | A single Go binary keeps it that way. |
 | Every request can name an older `release` | Access rules must apply to old releases too. |
@@ -195,7 +195,7 @@ Each stage is a separate pull request with tests.
 
 | Stage | Result | Requirement |
 | --- | --- | --- |
-| 1 | The Go server returns the existing catalog, cards and media in identical responses | Base |
+| 1, done | The Go server returns the existing catalog, cards and media in identical responses | Base |
 | 2 | Users, invitations, admin commands and Google sign-in, tested on `localhost` | 4.1–4.3 |
 | 3 | Guest rules, demonstration groups and the reduced credits file | 4.4 |
 | 4 | Installer, HTTPS, backups and a restore drill on old-lenovo | 4.9 |

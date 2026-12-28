@@ -27,3 +27,21 @@ jobs:
         run: npm ci
       - name: Lint, build, run tests and verify the package
         run: make lint check
+
+  server:
+    name: Go server checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Test and compare with the Python API
+        run: make server-check
