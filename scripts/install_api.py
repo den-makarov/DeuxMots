@@ -19,7 +19,7 @@ Description=DeuxMots LAN practice API
 
 [Service]
 WorkingDirectory=%h/deuxmots-api
-ExecStart=/usr/bin/python3 -B -u scripts/api_server.py --releases releases --host 0.0.0.0 --port 8001
+ExecStart=%h/deuxmots-api/deuxmots-server --releases releases --host 0.0.0.0 --port 8001
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
@@ -27,6 +27,8 @@ NoNewPrivileges=true
 [Install]
 WantedBy=default.target
 """
+# The service installed up to v0.2 ran the Python server. It is replaced without losing its port.
+PYTHON_UNIT = UNIT.replace(b'%h/deuxmots-api/deuxmots-server ', b'/usr/bin/python3 -B -u scripts/api_server.py ')
 
 
 def systemctl(*args, check=True):
@@ -40,7 +42,7 @@ def service_config(previous, legacy):
     match = re.search(rb' --port ([1-9][0-9]{0,4})\n', previous)
     if match and int(match[1]) <= 65535:
         standard = previous[:match.start(1)] + b'8001' + previous[match.end(1):]
-        if standard == UNIT or hashlib.sha256(standard).hexdigest() in {
+        if standard in (UNIT, PYTHON_UNIT) or hashlib.sha256(standard).hexdigest() in {
                 item['files'][SERVICE] for item in legacy.values()}:
             return UNIT.replace(b'--port 8001', b'--port ' + match[1]), int(match[1])
     raise ValueError('Unrecognized service changes. Only a port override is supported. Kept the service intact.')
@@ -113,11 +115,10 @@ def install(home, package, requested_port=None):
                 package.extract(entry, tmp)
         stage = Path(tmp) / 'app'
         release = (stage / 'releases/current').read_text().strip()
-        # Validate using the exact scripts about to be installed.
-        subprocess.run([sys.executable, '-B', '-c',
-                        'import api_server as api; api.verify_release(api.Path("../releases") / '
-                        'api.Path("../releases/current").read_text().strip(), api_only=True)'],
-                       cwd=stage / 'scripts', check=True)
+        server = stage / 'deuxmots-server'
+        server.chmod(0o700)  # ZIP extraction drops the executable mode.
+        # Prove that the exact program about to be installed runs here and accepts the release.
+        subprocess.run([str(server), '--releases', str(stage / 'releases'), '--check'], check=True)
         files = inventory(stage)
         if target.exists():
             current = (target / 'releases/current').read_text().strip()

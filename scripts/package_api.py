@@ -33,7 +33,14 @@ def legacy_packages(folder, collection):
     return known
 
 
-def build(releases, collection, output):
+def build_server(output):
+    """Compile the server for 64-bit Intel or AMD Linux. It needs no libraries on the target."""
+    target = dict(GOOS='linux', GOARCH='amd64', CGO_ENABLED='0')
+    subprocess.run(['go', 'build', '-trimpath', '-o', str(output), '.'], cwd=ROOT / 'server',
+                   env={**os.environ, **target}, check=True)
+
+
+def build(releases, collection, output, server):
     release = (releases / 'current').read_text().strip()
     if not re.fullmatch('[0-9a-f]{64}', release):
         raise ValueError('Invalid release ID')
@@ -51,8 +58,7 @@ def build(releases, collection, output):
         with ZipFile(staging, 'w', compression=ZIP_DEFLATED) as package:
             package.write(ROOT / 'scripts/install_api.py', '__main__.py')
             package.writestr('legacy.json', json.dumps(previous))
-            for script in ('api_server.py', 'server.py', 'dictionary.py', 'build_dictionary.py'):
-                package.write(ROOT / 'scripts' / script, 'app/scripts/' + script)
+            package.write(server, 'app/deuxmots-server')
             package.writestr('app/releases/current', release)
             prefix = f'app/releases/{release}/'
             package.writestr(prefix + 'manifest.json', json.dumps(manifest))
@@ -92,7 +98,15 @@ def main():
         parser.error('--deploy-built requires --target user@server')
     output = args.releases.resolve().parent / 'deuxmots-api.pyz'
     if not args.deploy_built:
-        build(args.releases, args.collection, output)
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                server = Path(folder) / 'deuxmots-server'
+                build_server(server)
+                build(args.releases, args.collection, output, server)
+        except FileNotFoundError as error:
+            parser.error(f'{error}. Building requires Go and a published release.')
+        except subprocess.CalledProcessError as error:
+            parser.exit(error.returncode, 'The Go server did not compile. No package was built.\n')
         print(f'Built {output}', flush=True)
     if args.target:
         remote = """set -eu

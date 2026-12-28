@@ -2,7 +2,7 @@
 
 Updated 2026-12-28 · Latest release [v0.2](https://github.com/den-makarov/DeuxMots/releases/tag/v0.2) · Development [0.3-dev](VERSION)
 
-**v0.2 is closed.** The private LAN deployment passed sample-based acceptance. The public release contains only sample vocabulary. The reduced v0.3 scope is complete and unreleased. The Go server and accounts come next.
+**v0.2 is closed.** The private LAN deployment passed sample-based acceptance. The public release contains only sample vocabulary. The reduced v0.3 scope is complete and unreleased. Accounts for v0.4 come next.
 
 This page tracks development priorities and release criteria. Application releases and dictionary publication are separate decisions.
 
@@ -42,12 +42,13 @@ Release acceptance used sampling. The 2,329 suggestions still awaiting confirmat
 
 ## v0.3 — migration close-out
 
-Reduced on 2026-12-28 to the work that accounts depend on. Every one of the 11,448 cards already has a meaning, translation and example, so another review of every row is not planned.
+Reduced on 2026-12-28 to the work that accounts depend on, including the new server. Every one of the 11,448 cards already has a meaning, translation and example, so another review of every row is not planned.
 
 - [x] Check that card IDs are stable. No card or group ID changed across nine enriched and five base releases.
 - [x] Add an [automatic release check](docs/dictionary-workflow.md#immutable-releases-api-and-rollback) that stops when a card ID disappears or its prompt changes unexpectedly.
 - [x] Test [backup, restore and rollback](docs/dictionary-workflow.md#backup-and-recovery) on old-lenovo. A broken update restored v0.2 by itself after 9.7 seconds. Recovery from the backup took under a second. Files, service and catalog were identical afterwards.
 - [x] Confirm locally that practice recovers when the API is unavailable and after a release changes. An expired page now offers a working reload button.
+- [x] Run the private LAN deployment on a [Go server](README.md#go-server) with the same read-only API. This is stage 1 of the [accounts design](docs/accounts-technical-design.md#delivery-order).
 - [ ] Optional. Review British IPA found for 148 of the 3,325 English cards without IPA.
 
 **Pronunciation recordings were dropped on 2026-12-28.** A local pilot found suitable recordings for 3,171 of 11,448 cards (27.7%), 26.4% of English and 72.4% of French, and for few phrases. Learners can use the Oxford and Larousse links or the browser's read-aloud feature. The existing optional audio support stays in place unused.

@@ -119,6 +119,21 @@ make deploy-enriched TARGET=user@server PORT=8000
 Deployment restarts the user service and checks the release ID on the selected HTTP port.
 The standard `make deploy` uses the regular private bundle and excludes these levels.
 
+### Go server
+
+The private LAN packages run the Go server in `server/`. It serves the same read-only API as
+`scripts/api_server.py`, which remains for local previews and as the reference for comparison.
+Building a private package needs the Go version named in `server/go.mod`. The public samples and
+the static app do not need Go.
+
+```sh
+make server-check                       # format, vet, tests and comparison with the Python API
+make dictionary-import dictionary-publish   # sample release for a local run
+dist/deuxmots-server --releases data/local/releases --port 8004
+```
+
+Accounts for v0.4 will extend this server. See the [technical design](docs/accounts-technical-design.md).
+
 ## Alternative and private dictionaries
 
 For the [imported private API collection](docs/dictionary-workflow.md#single-directory-linux-updates), run:

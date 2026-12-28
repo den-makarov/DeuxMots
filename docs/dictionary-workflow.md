@@ -287,8 +287,9 @@ adds separate backups for it.
 
 ## Single-directory Linux updates
 
-For a trusted LAN server with SSH, systemd user services and Python 3.9+ at
-`/usr/bin/python3`, run this from the repository root on the publishing computer.
+For a trusted 64-bit Intel or AMD Linux server with SSH, systemd user services and Python 3.9+ at
+`/usr/bin/python3`. Python runs only the updater. The application is one compiled Go program.
+With Go installed on the publishing computer, run this from the repository root on the publishing computer.
 Replace the SSH destination with your server account.
 
 ```sh
@@ -303,7 +304,8 @@ on the command line and checks that the package matches the current private rele
 transfer. No destination is saved. The lower-level `scripts/package_api.py` still defaults
 to samples and supports building and deploying in a single invocation with `--target`.
 
-The updater sends a temporary installer over SSH. It validates staging, switches the user
+The updater sends a temporary installer over SSH. It checks that the new server runs on the
+target and accepts the release before stopping anything. It then switches the user
 service to `~/deuxmots-api`, and checks the catalog on the configured HTTP port. New installs
 use 8001. The updater preserves a custom `--port` in an otherwise unchanged service file
 and stops before modifying an unrecognized unit. If startup or the
@@ -313,6 +315,10 @@ The updater uses them to recognize unchanged versioned installations and archive
 server account's home directory for cleanup. Modified installations are preserved.
 For a new server, enable lingering once with `sudo loginctl enable-linger "$USER"` so
 the user service runs after logout. Existing lingering settings persist across updates.
+
+Installations up to v0.2 ran a Python server. The updater replaces that service, keeps its port
+and returns to it if the switch fails. An older Python package cannot be installed over the Go
+service. To go back afterwards, use the [backup](#backup-and-recovery).
 
 The server keeps only the current API release, including selected media. The full release
 history and static rollback archives remain on the publishing computer. Sessions pinned to
