@@ -39,9 +39,12 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: server/go.mod
-          cache: false
+          cache-dependency-path: server/go.sum
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Test and compare with the Python API
         run: make server-check
+      - name: Check libraries for known vulnerabilities
+        working-directory: server
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

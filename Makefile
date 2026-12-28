@@ -58,6 +58,19 @@ server-check: server
 	cd server && go vet ./... && go test -race ./...
 	$(PYTHON) scripts/check_server_parity.py $(SERVER)
 
+# Try accounts on this computer with sample words and a made-up Google. Invite invited@example.org first.
+ACCOUNTS_DB ?= data/local/accounts-demo/users.sqlite
+.PHONY: accounts-demo
+accounts-demo: server
+	@test -f "$(RELEASES)/current" || { echo "Run make dictionary-import dictionary-publish first." >&2; exit 1; }
+	@mkdir -p dist && cd server && go build -o ../dist/fake-google ./cmd/fake-google
+	@$(SERVER) admin --db "$(ACCOUNTS_DB)" invite invited@example.org 2>/dev/null || true
+	@echo "Open http://localhost:$(PORT)/account and stop with Ctrl+C"
+	@dist/fake-google & fake=$$!; trap 'kill $$fake 2>/dev/null' EXIT; trap 'exit 0' INT TERM; \
+	DEUXMOTS_BASE_URL=http://localhost:$(PORT) DEUXMOTS_TEST_ISSUER=http://127.0.0.1:8099 \
+	DEUXMOTS_GOOGLE_CLIENT_ID=demo DEUXMOTS_GOOGLE_CLIENT_SECRET=demo \
+	$(SERVER) --releases "$(RELEASES)" --port "$(PORT)" --accounts-db "$(ACCOUNTS_DB)"
+
 # Explicit staging profile; these do not change the installed service or static defaults.
 COLLECTION ?= samples
 CURATED_DB ?= data/local/curated.sqlite

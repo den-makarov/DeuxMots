@@ -1,6 +1,6 @@
 # v0.4 technical design — accounts and personalization
 
-Updated 2026-12-28. This implements the [requirements](accounts-and-personalization.md). Stage 1 is part of v0.3. The other stages are not built yet. See [decisions](#decisions) for what is agreed.
+Updated 2026-12-28. This implements the [requirements](accounts-and-personalization.md). Stage 1 is part of v0.3. Stage 2 is built, off by default and not deployed. See [decisions](#decisions) for what is agreed.
 
 ## Summary
 
@@ -28,7 +28,7 @@ Updated 2026-12-28. This implements the [requirements](accounts-and-personalizat
 | Server | Go standard library `net/http` | Built-in routing, templates and [cross-origin request protection](https://pkg.go.dev/net/http#CrossOriginProtection). |
 | Google sign-in | [go-oidc](https://pkg.go.dev/github.com/coreos/go-oidc/v3/oidc) with `golang.org/x/oauth2` | Verifies Google's signed identity token. The server must check the nonce itself. |
 | Passwords | Argon2id from `golang.org/x/crypto` | Established hashing code. Never written here. |
-| Database | SQLite in WAL mode through a driver without C code | Enough for a small invited group and simple to back up. Choose and pin the driver in stage 2. |
+| Database | SQLite in WAL mode through [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite), a driver without C code | Enough for a small invited group and simple to back up. |
 | HTTPS | Caddy in front of the server on `127.0.0.1` | Obtains and renews certificates. |
 | Browser | Existing plain JavaScript modules | No frontend framework or build step. |
 
@@ -68,8 +68,8 @@ All times are stored in UTC. User IDs are random UUIDs.
 
 | Table | Main fields | Rules |
 | --- | --- | --- |
-| `User` | `id`, `display_name`, `is_active`, `is_admin`, `created_at` | Email is an attribute, never the identity. |
-| `Invitation` | normalized `email`, `status`, `invited_by`, dates | `pending`, `accepted` or `revoked`. One row per email. |
+| `User` | `id`, `display_name`, `is_active`, `created_at` | Email is an attribute, never the identity. Administrators use the command line, so no admin flag is needed yet. |
+| `Invitation` | normalized `email`, `status`, `user`, dates | `pending`, `accepted` or `revoked`. One row per email. |
 | `Identity` | `user`, `provider`, `subject`, `email`, `verified_at` | Unique per provider and subject. Google's permanent [`sub` value](https://developers.google.com/identity/openid-connect/openid-connect) is the subject. |
 | `Session` | hash of a random token, `user`, `created_at`, `expires_at`, `last_seen_at` | Only the hash is stored, so a copied database cannot be used to sign in. |
 | `Profile` | `user`, `timezone`, preferred language and level, last language, level and group | Last group is a hint with a fallback. |
@@ -97,7 +97,9 @@ Important rules:
 - Matching emails alone never link accounts. Linking starts from a signed-in profile and requires recent re-authentication.
 - Request only `openid`, `email` and `profile`. Do not store Google access tokens.
 - Uninvited, revoked and disabled people see the same neutral message.
-- Limit repeated sign-in, recovery and invitation attempts.
+- Limit repeated sign-in, recovery and invitation attempts. Sign-in allows 20 requests per address in 10 minutes.
+- With accounts on, the server listens only on `127.0.0.1`, so the HTTPS proxy cannot be bypassed.
+- Google is contacted on the first sign-in. Practice still starts when Google is unavailable.
 
 The email and password phase adds mandatory email verification, password setup, change and recovery. It needs a mail service. Recovery messages never reveal whether an address has an account.
 
@@ -196,7 +198,7 @@ Each stage is a separate pull request with tests.
 | Stage | Result | Requirement |
 | --- | --- | --- |
 | 1, done | The Go server returns the existing catalog, cards and media in identical responses | Base |
-| 2 | Users, invitations, admin commands and Google sign-in, tested on `localhost` | 4.1–4.3 |
+| 2, built | Users, invitations, admin commands and Google sign-in, tested on `localhost` | 4.1–4.3 |
 | 3 | Guest rules, demonstration groups and the reduced credits file | 4.4 |
 | 4 | Installer, HTTPS, backups and a restore drill on old-lenovo | 4.9 |
 | 5 | Favorites and personal groups | 4.5 |
@@ -216,7 +218,7 @@ Stage 3 must be complete before the account-enabled server is reachable by other
 - **Data safety.** Run migrations on a populated database, then restore a backup and compare it.
 - **Browser.** Check keyboard use, narrow screens and logout on Chromium and WebKit.
 
-CI uses the public samples and invented users only. Go tests and `go vet` run as a separate job. Add `govulncheck` with the first outside library in stage 2. The static sample build and its checks do not need Go.
+CI uses the public samples and invented users only. Go tests and `go vet` run as a separate job. `govulncheck` checks the outside libraries. The static sample build and its checks do not need Go.
 
 ## Decisions
 
