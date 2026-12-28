@@ -21,7 +21,45 @@ const AdminUsage = `Commands:
   delete-user ID          permanently delete a user and all personal data
   list-users              show invitations and users
   stats                   show totals only
+  backup DIRECTORY        save a checked copy and delete copies older than 30 days
+  verify-backup FILE      check a copy without changing anything
+  restore FILE            replace the database with a copy; stop the server first
 `
+
+// AdminFile runs the commands that work on database files instead of an open database. It reports
+// whether the command was one of them.
+func AdminFile(out io.Writer, path string, args []string) (handled bool, err error) {
+	if len(args) == 0 || args[0] != "backup" && args[0] != "verify-backup" && args[0] != "restore" {
+		return false, nil
+	}
+	if len(args) != 2 {
+		return true, fmt.Errorf("%s needs exactly one value\n%s", args[0], AdminUsage)
+	}
+	switch args[0] {
+	case "backup":
+		saved, err := Backup(path, args[1], time.Now())
+		if err == nil {
+			fmt.Fprintln(out, "Saved", saved)
+		}
+		return true, err
+	case "verify-backup":
+		err := VerifyBackup(args[1])
+		if err == nil {
+			fmt.Fprintln(out, "The copy is intact")
+		}
+		return true, err
+	default:
+		kept, err := Restore(path, args[1], time.Now())
+		if err != nil {
+			return true, err
+		}
+		if kept != "" {
+			fmt.Fprintln(out, "Kept the replaced database as", kept)
+		}
+		fmt.Fprintln(out, "Restored. Everyone has to sign in again. Repeat any later disable-user or delete-user command.")
+		return true, nil
+	}
+}
 
 // Admin runs one administration command.
 func (s *Store) Admin(ctx context.Context, out io.Writer, args []string) error {

@@ -57,6 +57,7 @@ server-check: server
 	@test -z "$$(gofmt -l server)" || { echo "Run gofmt -w server" >&2; exit 1; }
 	cd server && go vet ./... && go test -race ./...
 	$(PYTHON) scripts/check_server_parity.py $(SERVER)
+	DEUXMOTS_SERVER=$(abspath $(SERVER)) $(PYTHON) -m unittest tests/test_accounts_install.py
 
 # Try accounts on this computer with sample words and a made-up Google. Invite invited@example.org first.
 ACCOUNTS_DB ?= data/local/accounts-demo/users.sqlite
@@ -87,6 +88,16 @@ dictionary-import dictionary-audit dictionary-diff dictionary-sync dictionary-pu
 api-start:
 	$(PYTHON) scripts/api_server.py --releases "$(RELEASES)" --host "$(HOST)" --port "$(PORT)"
 
+# Keep one checked copy of the newest user backup on this computer.
+USER_BACKUP := data/local/backups/users-latest.sqlite
+.PHONY: fetch-user-backup
+fetch-user-backup: server
+	@test "$(origin TARGET)" = "command line" && test -n "$$TARGET" || { echo "Usage: make fetch-user-backup TARGET=user@server" >&2; exit 1; }
+	@mkdir -p $(dir $(USER_BACKUP)) && umask 077 && \
+	ssh -T -- "$$TARGET" 'cd ~/.local/share/deuxmots/backups && cat "$$(ls users-*.sqlite | tail -n 1)"' > "$(USER_BACKUP).new" && \
+	$(SERVER) admin --db unused verify-backup "$(USER_BACKUP).new" && mv "$(USER_BACKUP).new" "$(USER_BACKUP)" || \
+	{ rm -f "$(USER_BACKUP).new"; echo "No copy was saved. The previous one is unchanged." >&2; exit 1; }
+
 # The private API workflow is opt-in. Supply the SSH destination on each deploy.
 PRIVATE_ROOT := data/local/private-migration
 PRIVATE_RELEASES := $(PRIVATE_ROOT)/releases
@@ -100,7 +111,7 @@ build-private: check server-check
 deploy:
 	@test "$(origin TARGET)" = "command line" && test -n "$$TARGET" || { echo "Usage: make deploy TARGET=user@server" >&2; exit 1; }
 	@test -f "$(PRIVATE_ROOT)/deuxmots-api.pyz" || { echo "Run make build-private first." >&2; exit 1; }
-	$(PYTHON) scripts/package_api.py --collection private --releases "$(PRIVATE_RELEASES)" --deploy-built --target "$$TARGET"
+	$(PYTHON) scripts/package_api.py --collection private --releases "$(PRIVATE_RELEASES)" --deploy-built --target "$$TARGET" $(if $(ACCOUNTS),--accounts $(ACCOUNTS))
 
 .PHONY: build-review review review-verified
 build-review:
@@ -123,4 +134,4 @@ build-enriched: check server-check
 
 deploy-enriched:
 	@test "$(origin TARGET)" = "command line" && test -n "$$TARGET" || { echo "Specify TARGET=user@server" >&2; exit 1; }
-	$(PYTHON) scripts/package_api.py --collection private --releases "$(ENRICHED_RELEASES)" --deploy-built --target "$$TARGET" --port "$(PORT)"
+	$(PYTHON) scripts/package_api.py --collection private --releases "$(ENRICHED_RELEASES)" --deploy-built --target "$$TARGET" --port "$(PORT)" $(if $(ACCOUNTS),--accounts $(ACCOUNTS))

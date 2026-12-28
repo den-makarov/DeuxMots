@@ -91,7 +91,10 @@ def main():
     parser.add_argument('--target', help='SSH destination for immediate installation')
     parser.add_argument('--deploy-built', action='store_true', help='Send the previously built package unchanged')
     parser.add_argument('--port', type=int, help='Explicit HTTP service port on deployment')
+    parser.add_argument('--accounts', choices=('on', 'off'), help='Turn accounts on or off on deployment. Kept as they are by default')
     args = parser.parse_args()
+    if args.accounts and not args.target:
+        parser.error('--accounts requires --target')
     if args.port is not None and (not args.target or not 1 <= args.port <= 65535):
         parser.error('--port requires --target and a port between 1 and 65535')
     if args.deploy_built and not args.target:
@@ -117,7 +120,9 @@ cat > "$update"
 /usr/bin/python3 -B "$update"
 """
         if args.port is not None:
-            remote = remote.rstrip() + f' {args.port}\n'
+            remote = remote.rstrip() + f' --port {args.port}\n'
+        if args.accounts:
+            remote = remote.rstrip() + f' --accounts {args.accounts}\n'
         try:
             with output.open('rb') as stream:
                 verify_bundle(stream, args.releases, args.collection)

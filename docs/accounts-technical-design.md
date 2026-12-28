@@ -1,6 +1,6 @@
 # v0.4 technical design — accounts and personalization
 
-Updated 2026-12-28. This implements the [requirements](accounts-and-personalization.md). Stage 1 is part of v0.3. Stages 2 and 3 are built, off by default and not deployed. See [decisions](#decisions) for what is agreed.
+Updated 2026-12-28. This implements the [requirements](accounts-and-personalization.md). Stage 1 is part of v0.3. Stages 2 and 3 are built, off by default and not deployed. The installer and backups of stage 4 are built and tested without a real server. See [decisions](#decisions) for what is agreed.
 
 ## Summary
 
@@ -60,7 +60,7 @@ New code goes in `server/` as one Go module with small packages: `catalog` for r
 | --- | --- | --- |
 | `~/deuxmots-api/` | Application and current release | Replaced |
 | `~/.local/share/deuxmots/` | User database and backups | Never touched by the updater |
-| `~/.config/deuxmots/env` | Google, DNS and mail credentials, readable by the owner only | Never touched by the updater |
+| `~/.config/deuxmots/` | Google settings and the demonstration groups, readable by the owner only | Never touched by the updater |
 
 ## Data model
 

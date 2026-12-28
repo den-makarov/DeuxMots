@@ -285,6 +285,51 @@ Check the catalog and practice before deleting `~/deuxmots-api.failed`. The curr
 holds no personal data. The [v0.4 design](accounts-technical-design.md#updates-backup-and-recovery)
 adds separate backups for it.
 
+## Accounts on the server (in development)
+
+Accounts need an HTTPS proxy in front of the server, which is not documented yet. Do not turn them on
+before that, because the app then accepts connections only from the server itself.
+
+Personal data and settings stay outside the application folder:
+
+| File on the server | Content |
+| --- | --- |
+| `~/.config/deuxmots/env` | `DEUXMOTS_BASE_URL`, `DEUXMOTS_GOOGLE_CLIENT_ID` and `DEUXMOTS_GOOGLE_CLIENT_SECRET`, one `NAME=value` per line without quotes |
+| `~/.config/deuxmots/demo-groups.txt` | Group IDs that guests may practice |
+| `~/.local/share/deuxmots/users.sqlite` | Accounts and personal data |
+| `~/.local/share/deuxmots/backups/` | Daily copies, deleted after 30 days |
+
+Both settings files need `chmod 600`. Turn accounts on or off with a normal update. Later updates keep
+the choice:
+
+```sh
+make deploy-enriched TARGET=user@server PORT=8000 ACCOUNTS=on
+```
+
+The updater checks the settings before it stops anything. It saves a copy of the user database, starts
+the new version and checks that a guest is refused a locked group. If anything fails, it returns the
+previous application, and the saved data if the new version had upgraded the database.
+`ACCOUNTS=off` opens the full collection to everyone on the network again and keeps the user data.
+
+A systemd timer saves a checked copy every day. Keep the newest one on another computer as well. This
+saves it as `data/local/backups/users-latest.sqlite`, replacing the previous copy:
+
+```sh
+make fetch-user-backup TARGET=user@server
+```
+
+To restore a copy on the server, set `copy` to the chosen file:
+
+```sh
+systemctl --user stop deuxmots-api
+~/deuxmots-api/deuxmots-server admin --db ~/.local/share/deuxmots/users.sqlite restore "$copy"
+systemctl --user start deuxmots-api
+```
+
+The command refuses a damaged copy and a running server, and keeps the replaced database. Everyone has
+to sign in again. Changes since the copy are lost, so repeat later `disable-user` and `delete-user`
+commands.
+
 ## Single-directory Linux updates
 
 For a trusted 64-bit Intel or AMD Linux server with SSH, systemd user services and Python 3.9+ at
