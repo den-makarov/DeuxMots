@@ -41,3 +41,6 @@
 }
 .verification { margin: 18px 0 0; font-size: 12px; line-height: 1.5; color: #526b5a; }
 .translate { margin: 0; }
+.locked { text-align: center; padding: 28px 12px; }
+.locked h2 { font: bold 22px Georgia, serif; margin: 0 0 10px; }
+.locked p { margin: 0 0 20px; line-height: 1.5; }

@@ -33,8 +33,9 @@ func main() {
 	port := flag.Int("port", 8001, "port to listen on")
 	check := flag.Bool("check", false, "verify the current release and exit")
 	accounts := flag.String("accounts-db", "", "user database; enables accounts when set")
+	demo := flag.String("demo-groups", "", "file with the group IDs that guests may practice")
 	flag.Parse()
-	if err := run(*releases, *host, *port, *check, *accounts); err != nil {
+	if err := run(*releases, *host, *port, *check, *accounts, *demo); err != nil {
 		fmt.Fprintln(os.Stderr, "DeuxMots server:", err)
 		os.Exit(1)
 	}
@@ -61,7 +62,34 @@ func admin(args []string) error {
 	return store.Admin(context.Background(), os.Stdout, flags.Args())
 }
 
-func run(releases, host string, port int, check bool, accounts string) error {
+// restrict limits guests to the demonstration groups named in a file. Without it every group is locked.
+func restrict(practice *catalog.Handler, release *catalog.Release, path string, signIn *account.Handler) error {
+	var demo []string
+	if path != "" {
+		file, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		if demo, err = catalog.ReadDemoGroups(file); err != nil {
+			return err
+		}
+	}
+	missing, err := practice.Restrict(release, demo, func(w http.ResponseWriter, r *http.Request) (bool, error) {
+		user, err := signIn.User(w, r)
+		return user != nil, err
+	})
+	if err != nil {
+		return err
+	}
+	for _, id := range missing {
+		slog.Error("demonstration group is not in this release and stays locked", "group", id)
+	}
+	slog.Info("accounts are on", "demonstration groups", len(demo)-len(missing))
+	return nil
+}
+
+func run(releases, host string, port int, check bool, accounts, demo string) error {
 	if ip := net.ParseIP(host); accounts != "" && host != "localhost" && (ip == nil || !ip.IsLoopback()) {
 		return errors.New("with accounts, listen on 127.0.0.1 and put an HTTPS proxy in front")
 	}
@@ -84,12 +112,18 @@ func run(releases, host string, port int, check bool, accounts string) error {
 			return err
 		}
 		defer users.Close()
-		handler, err = account.NewHandler(users, account.Config{BaseURL: os.Getenv("DEUXMOTS_BASE_URL"),
+		signIn, err := account.NewHandler(users, account.Config{BaseURL: os.Getenv("DEUXMOTS_BASE_URL"),
 			ClientID: os.Getenv("DEUXMOTS_GOOGLE_CLIENT_ID"), ClientSecret: os.Getenv("DEUXMOTS_GOOGLE_CLIENT_SECRET"),
-			Issuer: os.Getenv("DEUXMOTS_TEST_ISSUER")}, practice)
+			Issuer: os.Getenv("DEUXMOTS_TEST_ISSUER"), KnownGroup: store.HasGroup}, practice)
 		if err != nil {
 			return err
 		}
+		if err := restrict(practice, current, demo, signIn); err != nil {
+			return err
+		}
+		handler = signIn
+	} else if demo != "" {
+		return errors.New("--demo-groups needs --accounts-db")
 	}
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute}

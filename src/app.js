@@ -1,6 +1,6 @@
 import { createDeck } from './deck.js';
 
-export function mountApp(document, data, provider = null) {
+export function mountApp(document, data, provider = null, requested = null) {
   const $ = id => document.getElementById(id);
   const language = $('language');
   const group = $('group');
@@ -21,6 +21,8 @@ export function mountApp(document, data, provider = null) {
   let generation = 0;
   let mustReload = false;
   let audio;
+  // The server refuses the cards of locked groups. This only explains why.
+  const isLocked = item => item?.access === 'locked';
   function stopAudio() {
     if (audio) { audio.pause(); audio = null; }
     $('audio-status').hidden = true;
@@ -139,12 +141,37 @@ export function mountApp(document, data, provider = null) {
     $('reveal').setAttribute('aria-expanded', 'false');
   }
 
+  function showLocked() {
+    for (const id of ['answer', 'flashcard', 'card-reference', 'empty', 'error', 'retry']) $(id).hidden = true;
+    $('reveal').disabled = true;
+    $('next').disabled = true;
+    $('coverage').textContent = '';
+    $('locked').hidden = false;
+    $('continue-guest').hidden = data.viewer !== 'guest' || ![...data.groups, ...data.frenchGroups].some(item => item.available && !isLocked(item));
+    $('practice').setAttribute('aria-busy', 'false');
+  }
+
+  function continueAsGuest() {
+    // Prefer the free group of the chosen level, then of the language.
+    const open = items => items.find(item => item.available && !isLocked(item));
+    const sameLanguage = language.value === 'fr' ? data.frenchGroups : data.groups;
+    openGroup(open(selectedGroups()) || open(sameLanguage) || open([...data.groups, ...data.frenchGroups]));
+    group.focus();
+  }
+
+  function openGroup(item) {
+    language.value = data.frenchGroups.includes(item) ? 'fr' : 'en';
+    return changeLanguage(item);
+  }
+
   function resetDeck() {
     const request = ++generation;
     stopAudio();
+    $('locked').hidden = true;
     $('retry').hidden = true;
     $('reveal').setAttribute('aria-expanded', 'false');
     $('practice-caption').textContent = selectedGroups().find(item => item.id === group.value)?.title || 'Vocabulary';
+    if (isLocked(selectedGroups().find(item => item.id === group.value))) return showLocked();
     if (provider && group.value) {
       $('answer').hidden = true;
       $('flashcard').hidden = true;
@@ -162,6 +189,7 @@ export function mountApp(document, data, provider = null) {
         renderDeck();
       }).catch(error => {
         if (request !== generation) return;
+        if (error.signIn) return showLocked(); // The session ended while the page was open.
         $('error').textContent = error.message;
         $('error').hidden = false;
         // This page is pinned to its release, so retrying cannot help once that release is gone.
@@ -212,21 +240,22 @@ export function mountApp(document, data, provider = null) {
     $(`${select.id}-control`).hidden = select.disabled;
   }
 
-  function changeLanguage() {
+  // Each step keeps the wanted group, if there is one, and otherwise opens the first usable group.
+  function changeLanguage(wanted) {
     const levels = language.value === 'en' ? curriculum.levels.filter(candidate =>
       data.groups.some(item => item.available && levelOf(item) === candidate.id)) : [];
-    choose(level, levels, curriculum.levelId);
-    return changeLevel(curriculum.typeId);
+    choose(level, levels, wanted ? levelOf(wanted) : curriculum.levelId);
+    return changeLevel(wanted ? typeOf(wanted) : curriculum.typeId, wanted);
   }
 
-  function changeLevel(preferred) {
+  function changeLevel(preferred, wanted) {
     const types = curriculum.types.filter(candidate => data.groups.some(item =>
       item.available && levelOf(item) === level.value && typeOf(item) === candidate.id));
     choose(type, types, types.some(item => item.id === preferred) ? preferred : curriculum.typeId);
-    return changeType();
+    return changeType(wanted);
   }
 
-  function changeType() {
+  function changeType(wanted) {
     const english = language.value === 'en';
     const levelName = curriculum.levels.find(item => item.id === level.value)?.title;
     const typeName = curriculum.types.find(item => item.id === type.value)?.title;
@@ -240,22 +269,24 @@ export function mountApp(document, data, provider = null) {
       const range = end === start + 1 ? end : `${start + 1}–${end}`;
       pages.push({ id: String(start), title: `${range} · ${playableGroups[start].title}` });
     }
-    choose(groupPage, pages, '0');
-    return changeGroupPage();
+    const target = playableGroups.includes(wanted) ? wanted : playableGroups.find(item => !isLocked(item));
+    const index = Math.max(0, playableGroups.indexOf(target));
+    choose(groupPage, pages, String(index - index % pageSize));
+    return changeGroupPage(target);
   }
 
-  function changeGroupPage() {
+  function changeGroupPage(wanted) {
     const start = Number(groupPage.value);
     const groups = playableGroups.slice(start, start + pageSize);
     group.replaceChildren();
     for (const item of groups) {
       const option = document.createElement('option');
       option.value = item.id;
-      option.textContent = `${item.title} (${item.available})`;
+      option.textContent = isLocked(item) ? `🔒 ${item.title} (${item.available}) · sign in` : `${item.title} (${item.available})`;
       group.append(option);
     }
     group.disabled = groups.length === 0;
-    group.value = groups[0]?.id || '';
+    group.value = (groups.includes(wanted) ? wanted : groups.find(item => !isLocked(item)) || groups[0])?.id || '';
     return resetDeck();
   }
 
@@ -265,8 +296,15 @@ export function mountApp(document, data, provider = null) {
     }
     language.disabled = false;
     $('practice').setAttribute('aria-busy', 'false');
-    language.value = 'en';
-    changeLanguage();
+    if (data.viewer) {
+      $('account-link').textContent = data.viewer === 'guest' ? 'Sign in' : 'Account';
+      $('account-link').hidden = false;
+      $('header-note').hidden = true;
+    }
+    openGroup([...data.groups, ...data.frenchGroups].find(item => item.available && item.id === requested));
+    $('sign-in').addEventListener('click', () =>
+      document.defaultView.location.assign(`/auth/google/start?group=${encodeURIComponent(group.value)}`));
+    $('continue-guest').addEventListener('click', continueAsGuest);
     $('reveal').addEventListener('click', () => {
       $('answer').hidden = false;
       $('hint').hidden = true;
@@ -295,10 +333,10 @@ export function mountApp(document, data, provider = null) {
         failed();
       }
     });
-    language.addEventListener('change', changeLanguage);
+    language.addEventListener('change', () => changeLanguage());
     level.addEventListener('change', () => changeLevel(type.value));
-    type.addEventListener('change', changeType);
-    groupPage.addEventListener('change', changeGroupPage);
+    type.addEventListener('change', () => changeType());
+    groupPage.addEventListener('change', () => changeGroupPage());
     group.addEventListener('change', resetDeck);
   } catch (error) {
     $('error').textContent = `We couldn’t load the flashcards. ${error.message}`;

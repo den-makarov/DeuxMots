@@ -2,6 +2,7 @@
 package catalog
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -28,6 +29,7 @@ var (
 )
 
 type card struct {
+	group   string
 	details json.RawMessage
 }
 
@@ -38,7 +40,8 @@ type Release struct {
 	catalog    map[string]json.RawMessage
 	groups     map[string][]json.RawMessage
 	cards      map[string]card
-	media      map[string]bool
+	media      map[string][]string // Groups that use each recording.
+	branches   map[string]string   // Language, level and type of each group.
 }
 
 // Store loads releases from a directory and keeps verified ones in memory.
@@ -141,7 +144,7 @@ func parse(raw []byte, id string) (*Release, error) {
 		return nil, errors.New("incompatible release identity or schema")
 	}
 	release := &Release{ID: id, Collection: head.Collection, catalog: map[string]json.RawMessage{},
-		groups: map[string][]json.RawMessage{}, cards: map[string]card{}, media: map[string]bool{}}
+		groups: map[string][]json.RawMessage{}, cards: map[string]card{}, media: map[string][]string{}, branches: map[string]string{}}
 	for _, key := range []string{"schemaVersion", "collection", "release"} {
 		release.catalog[key] = top[key]
 	}
@@ -151,12 +154,20 @@ func parse(raw []byte, id string) (*Release, error) {
 		}
 	}
 	for _, key := range []string{"groups", "frenchGroups"} {
-		var groups []struct{ ID string }
+		var groups []struct{ ID, LevelID, TypeID string }
 		if err := json.Unmarshal(head.Data[key], &groups); err != nil {
 			return nil, fmt.Errorf("%s: %w", key, err)
 		}
 		for _, group := range groups {
+			if release.groups[group.ID] != nil {
+				return nil, fmt.Errorf("group %s is repeated", group.ID)
+			}
 			release.groups[group.ID] = []json.RawMessage{}
+			// Groups without these fields belong to the original course, as in src/app.js.
+			release.branches[group.ID] = key
+			if key == "groups" {
+				release.branches[group.ID] += "/" + cmp.Or(group.LevelID, "pre-intermediate") + "/" + cmp.Or(group.TypeID, "words")
+			}
 		}
 	}
 	for _, key := range []string{"english", "french"} {
@@ -183,9 +194,9 @@ func parse(raw []byte, id string) (*Release, error) {
 				fields.Details = json.RawMessage("[]")
 			}
 			release.groups[fields.GroupID] = append(release.groups[fields.GroupID], raw)
-			release.cards[fields.ID] = card{details: fields.Details}
+			release.cards[fields.ID] = card{group: fields.GroupID, details: fields.Details}
 			if name, ok := strings.CutPrefix(fields.Audio.Path, "media/"); ok {
-				release.media[name] = true
+				release.media[name] = append(release.media[name], fields.GroupID)
 			}
 		}
 	}
@@ -194,7 +205,7 @@ func parse(raw []byte, id string) (*Release, error) {
 
 // readMedia returns a recording only if a card uses it and its content still matches its name.
 func (s *Store) readMedia(release *Release, name string) ([]byte, error) {
-	if !release.media[name] {
+	if release.media[name] == nil {
 		return nil, fs.ErrNotExist
 	}
 	file, err := os.OpenInRoot(filepath.Join(s.directory, release.ID), "static/media/"+name)

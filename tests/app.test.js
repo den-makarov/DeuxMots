@@ -417,3 +417,72 @@ test('an expired release offers a reload while an outage offers a retry', async 
   e.retry.events.click();
   assert.deepEqual([requests, reloads], [2, 1]);
 });
+
+const guestData = {
+  ...data, viewer: 'guest', english: [], french: [],
+  curriculum: { levels: [{ id: 'a1', title: 'A1' }, { id: 'b1', title: 'B1' }], types: [{ id: 'words', title: 'Words' }], levelId: 'a1', typeId: 'words' },
+  groups: [
+    ...Array.from({ length: 12 }, (_, n) => ({ id: `a${n}`, title: `A ${n}`, available: 1, levelId: 'a1', access: n === 11 ? 'open' : 'locked' })),
+    { id: 'b0', title: 'B 0', available: 1, levelId: 'b1', access: 'locked' }
+  ],
+  frenchGroups: [{ id: 'f0', title: 'F 0', available: 1, access: 'open' }, { id: 'f1', title: 'F 1', available: 1, access: 'locked' }]
+};
+const settle = () => new Promise(resolve => globalThis.setTimeout(resolve));
+
+test('guests start in the free group and never request a locked one', async () => {
+  const { document, elements: e } = page();
+  const requests = [];
+  const visits = [];
+  document.defaultView = { location: { assign: url => visits.push(url) } };
+  document.getElementById('group').focus = () => {};
+  mountApp(document, globalThis.structuredClone(guestData), { async cards(id) { requests.push(id); return [{ id: 'en:1', groupId: id, prompt: 'x', equivalent: 'y' }]; } });
+  await settle();
+  assert.equal(e.group.value, 'a11');
+  assert.equal(e['group-page'].value, '10');
+  assert.equal(e.locked.hidden, true);
+  assert.equal(e.flashcard.hidden, false);
+  assert.equal(e['account-link'].textContent, 'Sign in');
+  assert.match(e.group.children[0].textContent, /^🔒 A 10 .*sign in$/);
+  assert.equal(e.group.children[1].textContent, 'A 11 (1)');
+  e.level.value = 'b1';
+  e.level.events.change();
+  await settle();
+  assert.equal(e.group.value, 'b0');
+  assert.equal(e.locked.hidden, false);
+  assert.equal(e.flashcard.hidden, true);
+  assert.equal(e.next.disabled, true);
+  assert.equal(e.practice.attributes['aria-busy'], 'false');
+  e['sign-in'].events.click();
+  assert.deepEqual(visits, ['/auth/google/start?group=b0']);
+  e['continue-guest'].events.click();
+  await settle();
+  assert.equal(e.group.value, 'a11');
+  assert.equal(e.locked.hidden, true);
+  assert.deepEqual(requests, ['a11', 'a11']);
+});
+
+test('sign-in returns to the requested group on any language, level and page', async () => {
+  const learner = globalThis.structuredClone(guestData);
+  learner.viewer = 'learner';
+  for (const item of [...learner.groups, ...learner.frenchGroups]) delete item.access;
+  for (const [wanted, language, shown] of [['a10', 'en', 'a10'], ['b0', 'en', 'b0'], ['f1', 'fr', 'f1'], ['none', 'en', 'a0'], [null, 'en', 'a0']]) {
+    const { document, elements: e } = page();
+    mountApp(document, globalThis.structuredClone(learner), { async cards(id) { return [{ id: 'x:1', groupId: id, prompt: 'x', equivalent: 'y' }]; } }, wanted);
+    await settle();
+    assert.equal(e.language.value, language);
+    assert.equal(e.group.value, shown);
+    assert.equal(e['account-link'].textContent, 'Account');
+    assert.equal(e.flashcard.hidden, false);
+  }
+});
+
+test('an ended session shows the sign-in panel instead of an error', async () => {
+  const { document, elements: e } = page();
+  mountApp(document, { ...globalThis.structuredClone(data), viewer: 'learner', english: [], french: [] },
+    { async cards() { throw Object.assign(new Error('refused'), { permanent: true, signIn: true }); } });
+  await settle();
+  assert.equal(e.locked.hidden, false);
+  assert.equal(e['continue-guest'].hidden, true);
+  assert.equal(e.error.hidden, true);
+  assert.equal(e.retry.hidden, true);
+});

@@ -51,7 +51,8 @@ func newSite(t *testing.T, people ...fakegoogle.Person) *site {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
 	t.Cleanup(server.Close)
 	practice := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "practice") })
-	handler, err = NewHandler(s.store, Config{BaseURL: server.URL, ClientID: "client", ClientSecret: "secret", Issuer: google.URL}, practice)
+	handler, err = NewHandler(s.store, Config{BaseURL: server.URL, ClientID: "client", ClientSecret: "secret", Issuer: google.URL,
+		KnownGroup: func(id string) bool { return id == "en-known" }}, practice)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,8 +132,11 @@ func TestInvitedPersonSignsInAndOut(t *testing.T) {
 	s := newSite(t, alice)
 	s.must(s.store.Invite(ctx, " ALICE@example.org "))
 	phone, laptop := s.browser(), s.browser()
-	if status, body := phone.signIn(alice); status != 200 || !strings.Contains(body, "Alice &lt;b&gt;") {
+	if status, body := phone.signIn(alice); status != 200 || body != "practice" {
 		t.Fatalf("sign-in returned %d %s", status, body)
+	}
+	if _, body := phone.get("/account"); !strings.Contains(body, "Alice &lt;b&gt;") {
+		t.Errorf("account page returned %s", body)
 	}
 	laptop.signIn(alice)
 	if !phone.signedIn() || !laptop.signedIn() || s.users() != 1 {
@@ -427,4 +431,30 @@ func TestAdminCommandsAndReopening(t *testing.T) {
 	}
 	s.store, err = Open(filepath.Join(t.TempDir(), "x ?#%.sqlite"))
 	s.must(err)
+}
+
+func TestSignInReturnsOnlyToKnownGroups(t *testing.T) {
+	for given, want := range map[string]string{
+		"en-known": "/?group=en-known", "en-other": "/", "": "/",
+		"https://evil.example": "/", "//evil.example": "/", "en-known.x": "/", "en-known\r\nX: y": "/",
+	} {
+		s := newSite(t, alice)
+		s.must(s.store.Invite(ctx, "alice@example.org"))
+		b := s.browser()
+		var last string
+		b.client.CheckRedirect = func(r *http.Request, _ []*http.Request) error {
+			last = r.URL.RequestURI()
+			if strings.HasPrefix(last, "/auth?") && r.URL.Host != strings.TrimPrefix(s.url, "http://") {
+				return http.ErrUseLastResponse
+			}
+			return nil
+		}
+		response, err := b.client.Get(s.url + "/auth/google/start?" + url.Values{"group": {given}}.Encode())
+		s.must(err)
+		response.Body.Close()
+		b.do(http.NewRequest("GET", response.Header.Get("Location")+"&person=1", nil))
+		if last != want {
+			t.Errorf("%q returned to %q", given, last)
+		}
+	}
 }

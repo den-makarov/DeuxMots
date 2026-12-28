@@ -1,6 +1,6 @@
 # v0.4 technical design — accounts and personalization
 
-Updated 2026-12-28. This implements the [requirements](accounts-and-personalization.md). Stage 1 is part of v0.3. Stage 2 is built, off by default and not deployed. See [decisions](#decisions) for what is agreed.
+Updated 2026-12-28. This implements the [requirements](accounts-and-personalization.md). Stage 1 is part of v0.3. Stages 2 and 3 are built, off by default and not deployed. See [decisions](#decisions) for what is agreed.
 
 ## Summary
 
@@ -121,7 +121,11 @@ The server decides access for each request. The interface only reflects that dec
 | Credits file | Only sources used by demonstration cards | Full |
 | Older releases | Same rules as the current release | Same rules |
 
-Demonstration groups are listed in a small configuration file, one per language, level and type. The server checks at startup that each entry exists. A missing entry leaves that branch fully locked and logs an error.
+Demonstration groups are listed in a small configuration file, one per language, level and type. The server checks at startup that each entry exists. A missing entry leaves that branch fully locked and logs an error. Two groups for one branch stop the server. Group IDs depend on titles, so check the list after renaming a group.
+
+Guests receive an explicit list of catalog and card fields, so a new field stays private until it is added. If the session cannot be checked, the server refuses the request.
+
+The reduced credits page keeps the general notices and the Wiktionary links of words on demonstration cards. Links to single tatoeba.org sentences are left out, because a release does not record which card uses them. Guests see the general Tatoeba credit. Record the link per card before the v0.5 internet release.
 
 Locked groups show a lock with an accessible label. Selecting one offers **Sign in** and **Continue as guest**. After sign-in the server returns to the requested group. The return address accepts only known group IDs, to prevent redirects to other sites.
 
@@ -199,7 +203,7 @@ Each stage is a separate pull request with tests.
 | --- | --- | --- |
 | 1, done | The Go server returns the existing catalog, cards and media in identical responses | Base |
 | 2, built | Users, invitations, admin commands and Google sign-in, tested on `localhost` | 4.1–4.3 |
-| 3 | Guest rules, demonstration groups and the reduced credits file | 4.4 |
+| 3, built | Guest rules, demonstration groups and the reduced credits file | 4.4 |
 | 4 | Installer, HTTPS, backups and a restore drill on old-lenovo | 4.9 |
 | 5 | Favorites and personal groups | 4.5 |
 | 6 | Profile and synchronized preferences | 4.8 |

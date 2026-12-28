@@ -15,9 +15,9 @@ func main() {
 	flag.Parse()
 	address := fmt.Sprintf("127.0.0.1:%d", *port)
 	provider, err := fakegoogle.New("http://"+address,
-		fakegoogle.Person{Subject: "1001", Email: "invited@example.org", Name: "Invited Learner", Verified: true},
-		fakegoogle.Person{Subject: "1002", Email: "stranger@example.org", Name: "Uninvited Person", Verified: true},
-		fakegoogle.Person{Subject: "1003", Email: "invited@example.org", Name: "Unverified Copy", Verified: false})
+		fakegoogle.Person{Subject: "1001", Email: "invited@example.org", Name: "Invited Learner", Verified: true, Expect: "gets in"},
+		fakegoogle.Person{Subject: "1002", Email: "stranger@example.org", Name: "Uninvited Person", Verified: true, Expect: "is refused, because nobody invited this address"},
+		fakegoogle.Person{Subject: "1003", Email: "invited@example.org", Name: "Unverified Copy", Verified: false, Expect: "is refused, because Google has not confirmed the address"})
 	if err != nil {
 		log.Fatal(err)
 	}

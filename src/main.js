@@ -3,7 +3,10 @@ try {
   if (document.documentElement.dataset.source === 'api') {
     const { apiProvider } = await import('./provider.js');
     const provider = await apiProvider();
-    mountApp(document, provider.data, provider);
+    // Sign-in returns here with the group that was requested before.
+    const requested = new globalThis.URLSearchParams(globalThis.location.search).get('group');
+    if (requested) globalThis.history.replaceState(null, '', globalThis.location.pathname);
+    mountApp(document, provider.data, provider, requested);
   } else {
     const { dictionaries } = await import('./dictionaries.generated.js');
     mountApp(document, dictionaries);
