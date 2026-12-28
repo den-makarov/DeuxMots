@@ -287,8 +287,8 @@ adds separate backups for it.
 
 ## Accounts on the server (in development)
 
-Accounts need an HTTPS proxy in front of the server, which is not documented yet. Do not turn them on
-before that, because the app then accepts connections only from the server itself.
+Accounts need the [HTTPS proxy and Google sign-in](https-setup.md) first. With accounts on, the app accepts
+connections only from the server itself.
 
 Personal data and settings stay outside the application folder:
 

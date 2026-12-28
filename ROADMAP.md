@@ -62,7 +62,7 @@ Validate the [accounts and personalization requirements](docs/accounts-and-perso
 - [x] **Stage 1.** Go server with the existing read-only API, released in v0.3.
 - [x] **Stage 2.** Invitations, users, admin commands and Google sign-in, tested on one computer with a made-up Google. Off by default and not deployed.
 - [x] **Stage 3.** Guest limits, demonstration groups, locks with sign-in and a reduced credits page. Checked as a guest against every group and card of the private release. Off by default and not deployed.
-- [ ] **Stage 4.** The [installer, daily backups and restore](docs/dictionary-workflow.md#accounts-on-the-server-in-development) are built and tested locally. HTTPS, the domain, real Google sign-in and a restore drill on old-lenovo remain.
+- [ ] **Stage 4.** The [installer, daily backups and restore](docs/dictionary-workflow.md#accounts-on-the-server-in-development) and the [HTTPS proxy](docs/https-setup.md) are built and tested locally. The domain, real Google sign-in and a restore drill on old-lenovo remain.
 - [ ] **4.1–4.3** Add persistent accounts, manual invitations, email/password and Google sign-in with verified linking.
 - [ ] **4.4** Show guests the full course catalog and enforce one demonstration group per language, level and vocabulary type.
 - [ ] **4.5** Add private personal groups and Favorites using stable card IDs.

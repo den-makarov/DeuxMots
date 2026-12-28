@@ -88,6 +88,23 @@ dictionary-import dictionary-audit dictionary-diff dictionary-sync dictionary-pu
 api-start:
 	$(PYTHON) scripts/api_server.py --releases "$(RELEASES)" --host "$(HOST)" --port "$(PORT)"
 
+# HTTPS proxy for the server. See docs/https-setup.md.
+PROXY := dist/deuxmots-proxy
+.PHONY: proxy proxy-check send-proxy
+proxy:
+	@rm -rf $(PROXY) && mkdir -p $(PROXY)
+	cd proxy && GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o ../$(PROXY)/deuxmots-proxy .
+	@cp proxy/setup.sh proxy/env.example proxy/deuxmots-proxy.service $(PROXY)/
+
+proxy-check: proxy
+	@test -z "$$(gofmt -l proxy)" || { echo "Run gofmt -w proxy" >&2; exit 1; }
+	cd proxy && go vet ./... && go test -race ./...
+
+send-proxy: proxy
+	@test "$(origin TARGET)" = "command line" && test -n "$$TARGET" || { echo "Usage: make send-proxy TARGET=user@server" >&2; exit 1; }
+	COPYFILE_DISABLE=1 tar -C dist -cf - deuxmots-proxy | ssh -T -- "$$TARGET" 'umask 077 && rm -rf ~/deuxmots-proxy && tar -C ~ -xf -'
+	@echo "Now run on the server: sudo sh ~/deuxmots-proxy/setup.sh"
+
 # Keep one checked copy of the newest user backup on this computer.
 USER_BACKUP := data/local/backups/users-latest.sqlite
 .PHONY: fetch-user-backup

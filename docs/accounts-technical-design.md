@@ -1,6 +1,6 @@
 # v0.4 technical design — accounts and personalization
 
-Updated 2026-12-28. This implements the [requirements](accounts-and-personalization.md). Stage 1 is part of v0.3. Stages 2 and 3 are built, off by default and not deployed. The installer and backups of stage 4 are built and tested without a real server. See [decisions](#decisions) for what is agreed.
+Updated 2026-12-29. This implements the [requirements](accounts-and-personalization.md). Stage 1 is part of v0.3. Stages 2 and 3 are built, off by default and not deployed. The installer, backups and HTTPS proxy of stage 4 are built and tested without the real server, domain or Google. See [decisions](#decisions) for what is agreed.
 
 ## Summary
 
@@ -29,7 +29,7 @@ Updated 2026-12-28. This implements the [requirements](accounts-and-personalizat
 | Google sign-in | [go-oidc](https://pkg.go.dev/github.com/coreos/go-oidc/v3/oidc) with `golang.org/x/oauth2` | Verifies Google's signed identity token. The server must check the nonce itself. |
 | Passwords | Argon2id from `golang.org/x/crypto` | Established hashing code. Never written here. |
 | Database | SQLite in WAL mode through [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite), a driver without C code | Enough for a small invited group and simple to back up. |
-| HTTPS | Caddy in front of the server on `127.0.0.1` | Obtains and renews certificates. |
+| HTTPS | A small Go proxy with [CertMagic](https://github.com/caddyserver/certmagic) in front of the server on `127.0.0.1` | Obtains and renews certificates. Complete Caddy brought unused libraries with known, unfixed vulnerabilities. |
 | Browser | Existing plain JavaScript modules | No frontend framework or build step. |
 
 **Why not only Python?** It was suggested because Django includes the most ready-made account features, and the existing tools are in Python. The dictionary tools stay in Python. They run on the publishing computer and share only the release files with the server.
@@ -46,7 +46,7 @@ Go gives up Django's ready-made recovery and linking pages. Building Google sign
 
 ```mermaid
 flowchart LR
-    B[Browser] -->|HTTPS| C[Caddy]
+    B[Browser] -->|HTTPS| C[HTTPS proxy]
     C --> D[Go server on localhost]
     D -->|read only| R[Dictionary releases]
     D -->|read and write| U[(User database)]
@@ -179,7 +179,7 @@ Google [requires HTTPS and a real domain name](https://developers.google.com/ide
 | **A. Own domain, recommended** | Works on any device at home without extra software. The same name can move to AWS in v0.5 | Yearly domain fee. DNS provider access for certificates. Some routers block public names that point to local addresses |
 | **B. Tailscale** | No domain needed. HTTPS is managed and access stays private | Each learner's device needs Tailscale. The [machine name becomes public](https://tailscale.com/kb/1153/enabling-https) in certificate logs. A new address is needed for v0.5 |
 
-Option A is agreed. Register the domain or host its DNS in Amazon Route 53, and use free Let's Encrypt certificates. Caddy proves ownership through a temporary DNS record using its [Route 53 module](https://github.com/caddy-dns/route53), so old-lenovo is never exposed to the internet. Limit the AWS key to changing `_acme-challenge` records in that one zone. The module must match the Caddy version and needs a custom Caddy build.
+Option A is agreed. Register the domain or host its DNS in Amazon Route 53, and use free Let's Encrypt certificates. The proxy proves ownership through a temporary DNS record, so old-lenovo is never exposed to the internet. Its AWS key can change only `_acme-challenge` records in that one zone. See the [setup guide](https-setup.md).
 
 Google's [Testing status](https://support.google.com/cloud/answer/15549945) allows 100 listed test users. According to Google, apps that request only basic profile information are exempt from the test-user list and the seven-day expiry. The invitation check, not Google's list, is therefore the real access control.
 
@@ -230,7 +230,7 @@ CI uses the public samples and invented users only. Go tests and `go vet` run as
 | --- | --- | --- |
 | 1 | Server language | Agreed. Go |
 | 2 | Sign-in order | Agreed. Google first, email and password in stage 8 |
-| 3 | Address and certificates | Agreed. Own domain on AWS with Let's Encrypt. Domain name to be chosen before stage 4 |
+| 3 | Address and certificates | Agreed. Own domain on AWS with Let's Encrypt. The cheapest suitable name is enough for now and may change with the product |
 | 4 | Demonstration groups | Agreed. One familiar, complete group per English level and one for French, chosen by the project owner. The list is kept private |
 | 5 | Service that sends verification and recovery emails | Deferred to stage 8. Amazon SES is a natural candidate with AWS |
 
