@@ -1,4 +1,6 @@
-# Application design and milestone status
+# Application design
+
+See the [project roadmap](../ROADMAP.md) for milestone status and publication priorities.
 
 ## Product decision — 2026-12-16
 
@@ -40,10 +42,10 @@ prompt already in Words stays there. Future courses are added through explicit p
 
 | English level, in display order | Words | Collocations | Idioms | Phrasal verbs |
 | --- | --- | --- | --- | --- |
-| Elementary | Planned | Planned | Planned | Planned |
+| Elementary | Reviewed in private preview | Planned | Planned | Planned |
 | Pre-intermediate | Existing units | Planned | Planned | Planned |
-| Upper-intermediate | Planned | Planned | Planned | Planned |
-| Advanced | Planned | Planned | Planned | Planned |
+| Upper-intermediate | Reviewed in private preview | Planned | Planned | Planned |
+| Advanced | Reviewed in private preview | Planned | Planned | Planned |
 
 Each populated cell has its own ordered groups. Levels describe course difficulty and types
 describe what the learner wants to practice. A learner can start at any published level.

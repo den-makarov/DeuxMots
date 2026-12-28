@@ -1,6 +1,6 @@
 # Self-hosted WiktApi migration plan
 
-Status: implementation in progress; private-collection product scope updated 2026-12-16. Static deployment remains the default. Milestone completion requires the evidence below.
+See the [project roadmap](../ROADMAP.md) for current progress across all six milestones. Static deployment remains the default. Milestone completion requires the evidence below.
 
 ## Outcome and scope
 
@@ -259,7 +259,7 @@ infrastructure is unavailable, independent offline migration/provider work may p
 an opt-in profile, but must not be described as verified self-hosting or production cutover.
 
 
-## Implementation status
+## Implementation baseline (2026-12-16)
 
 Offline staging, audited editorial commands, immutable API/static releases and provider/UI support are implemented; see [workflow](dictionary-workflow.md). Public samples only: 20/20 source rows audited and playable with `retained_legacy`, six groups, no accepted upstream additions. Fixture tests do not count as lexical coverage or target-server verification. Real local two-edition import and query verification are complete for English/French word languages (see below). Private-collection coverage and sense review, final runtime verification, production cutover and target-server recovery remain open.
 

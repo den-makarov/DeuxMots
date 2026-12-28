@@ -1,5 +1,7 @@
 # Opt-in dictionary migration workflow
 
+See the [project roadmap](../ROADMAP.md) for current migration priorities and release criteria.
+
 The opt-in API and static rollback use the same immutable release. Ordinary commands use
 public samples. The [local dictionary](lexicon-reference.md) is a separate source for review.
 Private inputs, review decisions, reports and releases stay in ignored storage. Local verification

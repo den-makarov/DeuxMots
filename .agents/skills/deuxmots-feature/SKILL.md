@@ -5,9 +5,9 @@ description: "Implement and ship a DeuxMots feature when asked to start the feat
 
 # Deliver a feature
 
-1. Identify the requested behavior and acceptance criteria from the conversation. If the feature is unspecified, ask what to build. Read AGENT.md, README.md and docs/application-design.md. Respect any narrower scope the user gives.
+1. Identify the requested behavior and acceptance criteria from the conversation. If the feature is unspecified, ask what to build. Read AGENT.md, README.md, ROADMAP.md and docs/application-design.md. Respect any narrower scope the user gives.
 2. Fetch origin. Check the working tree, existing branches and PRs. Resume matching work when present. Otherwise branch from current origin/main with a descriptive codex/ name. Carry over only related pending changes. Preserve unrelated work, using a separate worktree if necessary.
-3. Implement and add regression coverage. Inspect the diff, stage only intended source files and commit. Keep private data, builds and credentials out of Git and PRs.
+3. Implement and add regression coverage. Check ROADMAP.md against the feature. Update affected milestones, remaining tasks, acceptance criteria and snapshot date in the same PR. Distinguish implementation from publication. Inspect the diff, stage only intended source files and commit. Keep private data, builds and credentials out of Git and PRs.
 4. Check the old-lenovo SSH alias and the installed service, port and catalog before choosing the build. Compare the running release ID with local data/local/private-{enriched,migration}/releases/current or historic release manifests. Preserve the existing profile and port. Resolve ambiguity before installing.
 5. Install locked dependencies with npm ci if needed. Run the matching build below. Both builds run make check first, including unit tests, lint and the sample package smoke test. Verify the resulting release.json appVersion matches VERSION and the current short commit. Compare catalog counts with the installed version and investigate unexpected content changes.
    - Enriched drafts on port 8000 use `make build-enriched` then `make deploy-enriched TARGET=old-lenovo PORT=8000`. Substitute the actual port.
