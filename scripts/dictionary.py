@@ -259,13 +259,13 @@ def report(db, collection):
     return result
 
 
-def publish(db, collection, directory, releases):
+def publish(db, collection, directory, releases, accepted=()):
     with db:
         db.execute('BEGIN IMMEDIATE')
-        return _publish(db, collection, directory, releases)
+        return _publish(db, collection, directory, releases, accepted)
 
 
-def _publish(db, collection, directory, releases):
+def _publish(db, collection, directory, releases, accepted=()):
     if collection != 'samples' and releases.resolve() == (ROOT / 'data/local/releases').resolve():
         raise ValueError('Non-sample publication requires a separate --releases directory')
     if (releases / 'current').exists():
@@ -304,11 +304,28 @@ def _publish(db, collection, directory, releases):
     notices = (ROOT / 'THIRD_PARTY_NOTICES.md').read_text()
     for d in decisions:
         notices += '\n\n' + d['attribution'] + ' — ' + d['license'] + '\n' + d['source']
-    return write_release(releases, collection, revision, payload, identity_decisions, media, notices, report(db, collection))
+    return write_release(releases, collection, revision, payload, identity_decisions, media, notices, report(db, collection), accepted)
 
 
-def write_release(releases, collection, revision, payload, identity_decisions, media, notices, metrics):
+def check_card_ids(releases, payload, accepted=()):
+    """Personal data refers to card IDs, so an ID must keep meaning the same prompt."""
+    pointer = releases / 'current'
+    if not pointer.exists():
+        return
+    previous = verify_release(releases / pointer.read_text().strip())['data']
+    old, new = ({c['id']: c['prompt'] for c in data['english'] + data['french']} for data in (previous, payload))
+    changed = {key for key, prompt in old.items() if new.get(key) != prompt}
+    unexpected = sorted(changed - set(accepted))
+    if unexpected:
+        missing = sum(key not in new for key in unexpected)
+        raise ValueError(f'{missing} card IDs disappeared and {len(unexpected) - missing} changed prompt. '
+                         f'First affected: {", ".join(unexpected[:10])}. '
+                         'Restore them, or name each reviewed ID with --accept-cards')
+
+
+def write_release(releases, collection, revision, payload, identity_decisions, media, notices, metrics, accepted=()):
     from build_about import app_version, render_about
+    check_card_ids(releases, payload, accepted)
     version = app_version()
     about = render_about(version).encode()
     identity = {'about': digest(about), 'collection': collection, 'baseline': revision, 'payload': payload, 'notices': digest(notices.encode()),
@@ -482,6 +499,8 @@ def main():
     parser.add_argument('--db', type=Path, default=ROOT / 'data/local/curated.sqlite')
     parser.add_argument('--releases', type=Path, default=ROOT / 'data/local/releases')
     parser.add_argument('--file', type=Path)
+    parser.add_argument('--accept-cards', nargs='*', default=[], metavar='ID',
+                        help='Card IDs reviewed for removal or a changed prompt when publishing')
     args = parser.parse_args()
     try:
         if not re.fullmatch('[a-zA-Z0-9_-]+', args.collection):
@@ -504,7 +523,7 @@ def main():
                     raise ValueError('--file editorial-decision.json required')
                 result = edit(db, args.collection, args.command, json.loads(args.file.read_text()), args.data_dir)
             elif args.command == 'publish':
-                result = publish(db, args.collection, args.data_dir, args.releases)
+                result = publish(db, args.collection, args.data_dir, args.releases, args.accept_cards)
             else:
                 if not args.file:
                     raise ValueError('--file NEW_DIRECTORY required')

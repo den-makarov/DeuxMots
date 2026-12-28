@@ -19,6 +19,7 @@ export function mountApp(document, data, provider = null) {
   let deck;
   let current;
   let generation = 0;
+  let mustReload = false;
   let audio;
   function stopAudio() {
     if (audio) { audio.pause(); audio = null; }
@@ -163,6 +164,9 @@ export function mountApp(document, data, provider = null) {
         if (request !== generation) return;
         $('error').textContent = error.message;
         $('error').hidden = false;
+        // This page is pinned to its release, so retrying cannot help once that release is gone.
+        mustReload = !!error.permanent;
+        $('retry').textContent = mustReload ? 'Reload page' : 'Try again';
         $('retry').hidden = false;
         $('coverage').textContent = '';
       }).finally(() => {
@@ -270,7 +274,7 @@ export function mountApp(document, data, provider = null) {
       // Keep focus on the reveal control for keyboard and screen-reader users.
     });
     $('next').addEventListener('click', showCard);
-    $('retry').addEventListener('click', resetDeck);
+    $('retry').addEventListener('click', () => mustReload ? document.defaultView.location.reload() : resetDeck());
     $('play-audio').addEventListener('click', async () => {
       stopAudio();
       if (!current?.audio) return;

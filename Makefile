@@ -50,11 +50,13 @@ check: tests lint package
 COLLECTION ?= samples
 CURATED_DB ?= data/local/curated.sqlite
 RELEASES ?= data/local/releases
+# Reviewed card IDs that a new release may remove or reword, separated by spaces.
+ACCEPT_CARDS ?=
 
 .PHONY: dictionary-import dictionary-audit dictionary-diff dictionary-sync dictionary-publish api-start
 
 dictionary-import dictionary-audit dictionary-diff dictionary-sync dictionary-publish:
-	$(PYTHON) scripts/dictionary.py $(patsubst dictionary-%,%,$@) --collection "$(COLLECTION)" --data-dir "$(DICTIONARY_DIR)" --db "$(CURATED_DB)" --releases "$(RELEASES)"
+	$(PYTHON) scripts/dictionary.py $(patsubst dictionary-%,%,$@) --collection "$(COLLECTION)" --data-dir "$(DICTIONARY_DIR)" --db "$(CURATED_DB)" --releases "$(RELEASES)" --accept-cards $(ACCEPT_CARDS)
 
 api-start:
 	$(PYTHON) scripts/api_server.py --releases "$(RELEASES)" --host "$(HOST)" --port "$(PORT)"
@@ -66,7 +68,7 @@ PRIVATE_RELEASES := $(PRIVATE_ROOT)/releases
 .PHONY: build-private deploy
 build-private: check
 	@test -f "$(PRIVATE_ROOT)/curated.sqlite" || { echo "Import the private collection first (docs/dictionary-workflow.md)." >&2; exit 1; }
-	$(PYTHON) scripts/dictionary.py publish --collection private --data-dir data/private --db "$(PRIVATE_ROOT)/curated.sqlite" --releases "$(PRIVATE_RELEASES)"
+	$(PYTHON) scripts/dictionary.py publish --collection private --data-dir data/private --db "$(PRIVATE_ROOT)/curated.sqlite" --releases "$(PRIVATE_RELEASES)" --accept-cards $(ACCEPT_CARDS)
 	$(PYTHON) scripts/package_api.py --collection private --releases "$(PRIVATE_RELEASES)"
 
 deploy:
@@ -90,7 +92,7 @@ review: build-review
 ENRICHED_RELEASES := data/local/private-enriched/releases
 .PHONY: build-enriched deploy-enriched
 build-enriched: check
-	$(PYTHON) scripts/review_preview.py --lan --verified
+	$(PYTHON) scripts/review_preview.py --lan --verified --accept-cards $(ACCEPT_CARDS)
 	$(PYTHON) scripts/package_api.py --collection private --releases "$(ENRICHED_RELEASES)"
 
 deploy-enriched:

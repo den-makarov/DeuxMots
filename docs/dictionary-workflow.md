@@ -216,6 +216,11 @@ only after session/support policy permits expiry; those requests return 410. Nev
 published release or point `current` at an unverified directory. Restart the opt-in process when
 changing application code; its static assets are fixed at startup, while catalogs follow current.
 
+Publishing compares card IDs with the current release. It stops when an ID disappears or its
+prompt changes, because personal groups and statistics will refer to these IDs. New cards and
+other edits pass. After reviewing an intended change, name each ID, for example
+`make build-enriched ACCEPT_CARDS="en:12 fr:7"`. A failed check leaves the current release active.
+
 Every release contains `release.json`, `manifest.json`, `static/`, and a deterministic `static.tar`
 containing only a usable `deuxmots/` app. API and static data come from the same selected payload.
 Attribution, accepted details and selected media are included. No raw CSV/database/review records
@@ -249,6 +254,36 @@ GET and HEAD share headers/status. The client retries transport/5xx once with an
 caches groups within its pinned release, and rejects inconsistent responses. Failed loads hide
 old cards and offer retry. Expiry requires reload. Static rollback is explicit; an outage never
 silently substitutes samples. The Python server is for trusted LAN testing, not public hosting.
+
+## Backup and recovery
+
+The updater restores the previous installation by itself when a new one does not start. This was
+tested on the LAN server on 2026-12-28 with a deliberately broken package. For other problems, keep a
+backup outside the application folder before each update. On the server:
+
+```sh
+umask 077
+backup=~/deuxmots-backups/$(date +%Y%m%d-%H%M%S)
+mkdir -p "$backup"
+tar -C ~ -czpf "$backup/deuxmots-api.tar.gz" deuxmots-api
+cp -p ~/.config/systemd/user/deuxmots-api.service "$backup/"
+```
+
+Copy that folder to another computer. It contains private vocabulary. To recover, set `backup` to
+the chosen folder:
+
+```sh
+systemctl --user stop deuxmots-api
+mv ~/deuxmots-api ~/deuxmots-api.failed
+tar -C ~ -xzpf "$backup/deuxmots-api.tar.gz"
+cp -p "$backup/deuxmots-api.service" ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now deuxmots-api
+```
+
+Check the catalog and practice before deleting `~/deuxmots-api.failed`. The current application
+holds no personal data. The [v0.4 design](accounts-technical-design.md#updates-backup-and-recovery)
+adds separate backups for it.
 
 ## Single-directory Linux updates
 

@@ -2,6 +2,10 @@
 
 See the [project roadmap](../ROADMAP.md) for milestone status and publication priorities.
 
+## Planned v0.4 extension
+
+The [accounts and personalization requirements](accounts-and-personalization.md) extend the private deployment after v0.3. Signed-in learners will retain preferences, personal groups and activity across devices. Guests will see the course catalog with limited practice access. The session-only behavior below still applies to the current application and standalone public samples.
+
 ## Product decision — 2026-12-16
 
 DeuxMots practices only the words and phrases in the previous private collection, with the same
@@ -120,7 +124,7 @@ with matching supporting fields, plus optional accepted alternatives.
 | Translation | Keep the equivalent for that sense, including gender, register and approximate-equivalence notes. Validate any replacement against context. |
 | Examples | Select a natural, understandable example demonstrating the same sense and form. Keep a useful existing example; accepted additional examples appear in details. |
 | IPA | Preserve valid existing IPA; fill or correct it from evidence for the actual prompt and dialect. Do not present lemma IPA as an attested phrase or inflected-form pronunciation. |
-| Voice | Offer a verified recording for that pronunciation and dialect. Download accepted assets locally with licence and attribution; a missing recording never blocks practice. |
+| Voice | Not planned since 2026-12-28. Learners use the dictionary links or browser read-aloud. The player remains available for an optional verified local recording and stays hidden otherwise. |
 | Grammar | Add useful POS, gender, inflection or usage information only when it belongs to the selected sense/form. |
 
 The current Pre-intermediate English course uses an English prompt, English meaning

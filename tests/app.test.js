@@ -399,3 +399,21 @@ test('Oxford links appear for single words only', () => {
     if (query) assert.ok(e.dictionary.href.endsWith(`?q=${query}`), prompt);
   }
 });
+
+test('an expired release offers a reload while an outage offers a retry', async () => {
+  const { document, elements: e } = page();
+  let reloads = 0;
+  document.defaultView = { location: { reload() { reloads++; } } };
+  let failure = new Error('Unavailable');
+  let requests = 0;
+  mountApp(document, { ...data, english: [], french: [] }, { async cards() { requests++; throw failure; } });
+  await new Promise(resolve => globalThis.setTimeout(resolve));
+  assert.equal(e.retry.textContent, 'Try again');
+  failure = Object.assign(new Error('Expired'), { permanent: true });
+  e.retry.events.click();
+  await new Promise(resolve => globalThis.setTimeout(resolve));
+  assert.deepEqual([requests, reloads], [2, 0]);
+  assert.equal(e.retry.textContent, 'Reload page');
+  e.retry.events.click();
+  assert.deepEqual([requests, reloads], [2, 1]);
+});
