@@ -1,4 +1,5 @@
 """Linux entry point for the self-contained DeuxMots API updater."""
+import argparse
 import fcntl
 import hashlib
 import json
@@ -6,10 +7,12 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
+from urllib.error import HTTPError
 from urllib.request import ProxyHandler, build_opener
 from zipfile import ZipFile
 
@@ -29,6 +32,35 @@ WantedBy=default.target
 """
 # The service installed up to v0.2 ran the Python server. It is replaced without losing its port.
 PYTHON_UNIT = UNIT.replace(b'%h/deuxmots-api/deuxmots-server ', b'/usr/bin/python3 -B -u scripts/api_server.py ')
+# With accounts, only a local HTTPS proxy can reach the server. Personal data and settings stay
+# outside the application folder, which every update replaces.
+SETTINGS = '.config/deuxmots/env'
+DEMO_GROUPS = '.config/deuxmots/demo-groups.txt'
+DATABASE = '.local/share/deuxmots/users.sqlite'
+BACKUPS = '.local/share/deuxmots/backups'
+ACCOUNTS_UNIT = UNIT.replace(b'--host 0.0.0.0', f'--host 127.0.0.1 --accounts-db %h/{DATABASE} --demo-groups %h/{DEMO_GROUPS}'.encode()
+                             ).replace(b'[Service]\n', f'[Service]\nEnvironmentFile=%h/{SETTINGS}\nUMask=0077\n'.encode())
+BACKUP_TIMER = 'deuxmots-backup.timer'
+BACKUP_UNITS = {
+    'deuxmots-backup.service': f"""[Unit]
+Description=Back up DeuxMots user data
+
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=true
+ExecStart=%h/deuxmots-api/deuxmots-server admin --db %h/{DATABASE} backup %h/{BACKUPS}
+""".encode(),
+    BACKUP_TIMER: b"""[Unit]
+Description=Back up DeuxMots user data every day
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+"""}
 
 
 def systemctl(*args, check=True):
@@ -36,16 +68,64 @@ def systemctl(*args, check=True):
 
 
 def service_config(previous, legacy):
-    """Allow only a port override on a known service, including versioned installs."""
+    """Read the port and the use of accounts. Allow no other change to a known service."""
     if previous is None:
-        return UNIT, 8001
+        return 8001, False
     match = re.search(rb' --port ([1-9][0-9]{0,4})\n', previous)
     if match and int(match[1]) <= 65535:
         standard = previous[:match.start(1)] + b'8001' + previous[match.end(1):]
+        if standard == ACCOUNTS_UNIT:
+            return int(match[1]), True
         if standard in (UNIT, PYTHON_UNIT) or hashlib.sha256(standard).hexdigest() in {
                 item['files'][SERVICE] for item in legacy.values()}:
-            return UNIT.replace(b'--port 8001', b'--port ' + match[1]), int(match[1])
+            return int(match[1]), False
     raise ValueError('Unrecognized service changes. Only a port override is supported. Kept the service intact.')
+
+
+def account_settings(home):
+    """Read the settings as systemd will, but accept only plain NAME=value lines."""
+    for name in (SETTINGS, DEMO_GROUPS):
+        path = home / name
+        if not path.is_file():
+            raise ValueError(f'Accounts need ~/{name}')
+        if path.stat().st_mode & 0o077:
+            raise ValueError(f'Other users can read ~/{name}. Run chmod 600 on it first.')
+    settings = {}
+    for line in (home / SETTINGS).read_text().splitlines():
+        if not line.strip() or line.startswith('#'):
+            continue
+        match = re.fullmatch(r'(DEUXMOTS_[A-Z_]+)=([^\s"\'\\]+)', line)
+        if not match:
+            raise ValueError(f'Use only NAME=value lines without spaces or quotes in ~/{SETTINGS}')
+        settings[match[1]] = match[2]
+    return settings
+
+
+def schema(database):
+    # A stopped database in WAL mode cannot be opened read-only, because SQLite creates a helper file.
+    connection = sqlite3.connect(f'{database.as_uri()}?mode=rw', uri=True)
+    try:
+        return connection.execute('PRAGMA user_version').fetchone()[0]
+    finally:
+        connection.close()
+
+
+def check_guest_access(port):
+    """Prove that the running server refuses a locked group."""
+    client = build_opener(ProxyHandler({}))
+    base = f'http://127.0.0.1:{port}'
+    with client.open(base + '/api/v1/catalog', timeout=5) as response:
+        catalog = json.load(response)
+    locked = [g['id'] for g in catalog['groups'] + catalog['frenchGroups'] if g.get('access') == 'locked']
+    if catalog.get('viewer') != 'guest' or not locked:
+        raise RuntimeError('The new server does not limit guests')
+    try:
+        client.open(f'{base}/api/v1/groups/{locked[0]}/cards?release={catalog["release"]}', timeout=5).close()
+    except HTTPError as error:
+        if error.code == 403:
+            return
+        raise
+    raise RuntimeError('The new server gave a guest a locked group')
 
 
 def ready(release, port):
@@ -93,7 +173,31 @@ def clean_legacy(home, legacy):
             archive.unlink()
 
 
-def install(home, package, requested_port=None):
+def return_data(server, admin, database, saved, before):
+    """Undo a database upgrade that the previous program could not read. Never raise, so that the
+    previous program starts again in any case."""
+    try:
+        if schema(database) == before:
+            return
+    except sqlite3.Error:
+        pass
+    if subprocess.run([str(server), *admin, 'restore', saved], check=False).returncode:
+        print(f'The user data could not be returned. Restore {saved} by hand.', file=sys.stderr)
+
+
+def restore_timer(units, had_timer):
+    if had_timer:
+        for name, path in units.items():
+            path.write_bytes(BACKUP_UNITS[name])
+        systemctl('daemon-reload')
+        systemctl('enable', '--now', BACKUP_TIMER, check=False)
+    elif units[BACKUP_TIMER].exists():
+        systemctl('disable', '--now', BACKUP_TIMER, check=False)
+        for path in units.values():
+            path.unlink(missing_ok=True)
+
+
+def install(home, package, requested_port=None, accounts=None):
     target = home / 'deuxmots-api'
     unit = home / '.config/systemd/user' / SERVICE
     unit.parent.mkdir(parents=True, exist_ok=True)
@@ -101,12 +205,20 @@ def install(home, package, requested_port=None):
     if unit.is_symlink() or target.is_symlink():
         raise ValueError('Refusing to replace a symbolic link')
     previous = unit.read_bytes() if unit.exists() else None
-    new_unit, port = service_config(previous, legacy)
+    port, had_accounts = service_config(previous, legacy)
+    accounts = had_accounts if accounts is None else accounts
     if requested_port is not None:
         if not 1 <= requested_port <= 65535:
             raise ValueError('Invalid HTTP port')
         port = requested_port
-        new_unit = UNIT.replace(b'--port 8001', f'--port {port}'.encode())
+    new_unit = (ACCOUNTS_UNIT if accounts else UNIT).replace(b'--port 8001', f'--port {port}'.encode())
+    settings = account_settings(home) if accounts else {}
+    database = home / DATABASE
+    units = {name: unit.parent / name for name in BACKUP_UNITS}
+    for name, path in units.items():
+        if path.is_symlink() or path.exists() and path.read_bytes() != BACKUP_UNITS[name]:
+            raise ValueError(f'Unrecognized changes in {name}. Kept the service intact.')
+    had_timer = units[BACKUP_TIMER].exists()
     if target.exists() and inventory(target) != json.loads((target / '.installed.json').read_bytes()):
         raise ValueError('Existing installation has local changes. Kept it intact.')
     with tempfile.TemporaryDirectory(dir=home, prefix='.deuxmots-stage-') as tmp:
@@ -118,7 +230,10 @@ def install(home, package, requested_port=None):
         server = stage / 'deuxmots-server'
         server.chmod(0o700)  # ZIP extraction drops the executable mode.
         # Prove that the exact program about to be installed runs here and accepts the release.
-        subprocess.run([str(server), '--releases', str(stage / 'releases'), '--check'], check=True)
+        command = [str(server), '--releases', str(stage / 'releases'), '--check']
+        if accounts:
+            command += ['--accounts-db', str(database), '--demo-groups', str(home / DEMO_GROUPS)]
+        subprocess.run(command, check=True, env={**os.environ, **settings})
         files = inventory(stage)
         if target.exists():
             current = (target / 'releases/current').read_text().strip()
@@ -128,9 +243,17 @@ def install(home, package, requested_port=None):
         backup = home / '.deuxmots-previous'
         if backup.exists() or backup.is_symlink():
             raise ValueError('Previous recovery directory still exists')
+        admin = ['admin', '--db', str(database)]
+        saved = before = None
         if previous:
             systemctl('stop', SERVICE)
         try:
+            if database.exists():
+                # The database is unchanged since this copy if the update fails.
+                output = subprocess.run([str(server), *admin, 'backup', str(home / BACKUPS)],
+                                        check=True, stdout=subprocess.PIPE, text=True).stdout
+                saved = output.strip().removeprefix('Saved ')
+                before = schema(database)
             if target.exists():
                 target.rename(backup)
             stage.rename(target)
@@ -138,10 +261,24 @@ def install(home, package, requested_port=None):
             systemctl('daemon-reload')
             systemctl('enable', '--now', SERVICE)
             ready(release, port)
+            if accounts:
+                check_guest_access(port)
+                for name, path in units.items():
+                    path.write_bytes(BACKUP_UNITS[name])
+                systemctl('daemon-reload')
+                systemctl('enable', '--now', BACKUP_TIMER)
+            elif had_timer:
+                systemctl('disable', '--now', BACKUP_TIMER)
+                for path in units.values():
+                    path.unlink(missing_ok=True)
+                systemctl('daemon-reload')
         except BaseException:
             if not stage.exists():
                 systemctl('stop', SERVICE, check=False)
                 target.rename(stage)
+            if before is not None:
+                return_data(server, admin, database, saved, before)
+            restore_timer(units, had_timer)
             if backup.exists():
                 backup.rename(target)
             if previous:
@@ -156,15 +293,19 @@ def install(home, package, requested_port=None):
         if backup.exists():
             shutil.rmtree(backup)
         clean_legacy(home, legacy)
-        print(f'DeuxMots {release[:8]} ready on HTTP port {port}')
+        print(f'DeuxMots {release[:8]} ready on HTTP port {port}' + (' with accounts, for the HTTPS proxy only' if accounts else ''))
 
 
 if __name__ == '__main__':
     os.umask(0o077)
     home = Path.home()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--port', type=int)
+    parser.add_argument('--accounts', choices=('on', 'off'))
+    options = parser.parse_args()
     with (home / '.deuxmots-update.lock').open('a') as lock, ZipFile(sys.argv[0]) as package:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:
-            install(home, package, int(sys.argv[1]) if len(sys.argv) > 1 else None)
-        except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError) as error:
+            install(home, package, options.port, None if options.accounts is None else options.accounts == 'on')
+        except (ValueError, RuntimeError, OSError, subprocess.CalledProcessError, sqlite3.Error) as error:
             sys.exit(f'DeuxMots update failed: {error}')

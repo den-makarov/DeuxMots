@@ -31,7 +31,7 @@ func main() {
 	releases := flag.String("releases", "data/local/releases", "directory with published releases")
 	host := flag.String("host", "127.0.0.1", "address to listen on")
 	port := flag.Int("port", 8001, "port to listen on")
-	check := flag.Bool("check", false, "verify the current release and exit")
+	check := flag.Bool("check", false, "verify the current release and settings, then exit")
 	accounts := flag.String("accounts-db", "", "user database; enables accounts when set")
 	demo := flag.String("demo-groups", "", "file with the group IDs that guests may practice")
 	flag.Parse()
@@ -53,6 +53,9 @@ func admin(args []string) error {
 	}
 	if *path == "" {
 		return errors.New("--db is required")
+	}
+	if handled, err := account.AdminFile(os.Stdout, *path, flags.Args()); handled {
+		return err
 	}
 	store, err := account.Open(*path)
 	if err != nil {
@@ -102,8 +105,14 @@ func run(releases, host string, port int, check bool, accounts, demo string) err
 	if err != nil {
 		return err
 	}
-	if check {
-		return nil
+	if check && accounts != "" {
+		// Check the settings with an empty database. Opening the real one could migrate it.
+		folder, err := os.MkdirTemp("", "deuxmots-check-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(folder)
+		accounts = filepath.Join(folder, "users.sqlite")
 	}
 	var handler http.Handler = practice
 	if accounts != "" {
@@ -124,6 +133,9 @@ func run(releases, host string, port int, check bool, accounts, demo string) err
 		handler = signIn
 	} else if demo != "" {
 		return errors.New("--demo-groups needs --accounts-db")
+	}
+	if check {
+		return nil
 	}
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute}
