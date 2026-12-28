@@ -43,7 +43,7 @@ export async function apiProvider(fetcher = globalThis.fetch) {
               : !card.equivalent || !!card.batch)) ||
           new Set(result.cards.map(card => card.id)).size !== result.cards.length ||
           result.cards.length !== group?.available) {
-        throw new Error('Vocabulary release mismatch. Reload the page.');
+        throw Object.assign(new Error('Vocabulary release mismatch. Reload the page.'), { permanent: true });
       }
       const cards = result.cards.map(({ audio, details, ...card }) => {
         if (Array.isArray(details)) {

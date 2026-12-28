@@ -196,6 +196,30 @@ class MigrationTests(unittest.TestCase):
             thread.join()
 
 
+    def test_release_check_protects_card_ids(self):
+        releases = self.root / 'releases'
+        payload = d.inventory(self.inputs)[1]
+
+        def write(data, accepted=()):
+            return d.write_release(releases, 'test', 'r', data, [], {}, '', {}, accepted)
+
+        first = write(payload)['release']
+        added = copy.deepcopy(payload)
+        added['english'].append({**payload['english'][0], 'id': 'en:999'})
+        added['english'][0]['meaning'] = 'Better meaning'
+        current = write(added)['release']
+        self.assertNotEqual(first, current)
+        changed = copy.deepcopy(added)
+        changed['english'][0]['prompt'] = 'another word'
+        removed = changed['french'].pop()['id']
+        reworded = changed['english'][0]['id']
+        for accepted in ((), (removed,), (reworded,)):
+            with self.assertRaisesRegex(ValueError, 'accept-cards'):
+                write(changed, accepted)
+            self.assertEqual((releases / 'current').read_text(), current)
+            self.assertEqual(len([p for p in releases.iterdir() if p.is_dir()]), 2)
+        self.assertNotEqual(write(changed, (removed, reworded))['release'], current)
+
     def test_explicit_cutover_editorial_workflow_preserves_ids_and_source(self):
         d.bootstrap(self.db, 'test', self.inputs)
         sources, original, revision = d.load(self.db, 'test')

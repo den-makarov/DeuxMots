@@ -2,9 +2,9 @@
 
 Updated 2026-12-28 · Latest release [v0.2](https://github.com/den-makarov/DeuxMots/releases/tag/v0.2) · Development [0.3-dev](VERSION)
 
-**Next step — verify the private LAN deployment.** The v0.2 application ships with samples only. A separate private package includes all three additional English Words levels with confirmation markers. Editorial follow-up continues independently of LAN access.
+**v0.2 is closed.** The private LAN deployment passed sample-based acceptance. The public release contains only sample vocabulary. The reduced v0.3 scope is complete and unreleased. The Go server and accounts come next.
 
-This page tracks development priorities and release criteria. The v0.3 scope is proposed. Application releases and dictionary publication are separate decisions.
+This page tracks development priorities and release criteria. Application releases and dictionary publication are separate decisions.
 
 ## Completed milestones
 
@@ -28,36 +28,51 @@ The existing Pre-intermediate course has 2,729 playable cards. French has 330 di
 | Advanced | 3,170 | 0 | 822 | 2,348 | 1,697 | 1,473 |
 | **Total** | **8,389** | **28** | **3,073** | **5,288** | **6,060** | **2,329** |
 
-All 545 batches were assessed. Neither pass has pending or claimed work. The two passes describe the same drafts, so their totals overlap. The second pass found independent support for 72.2% of drafts. Every remaining question has an AI suggestion usable in preview. Source agreement alone does not approve publication.
+All 545 batches were assessed. Neither pass has pending or claimed work. The two passes describe the same drafts, so their totals overlap. The second pass found independent support for 72.2% of drafts. Each remaining question has a marked AI suggestion in the private LAN release. Source agreement alone does not approve publication.
 
 Run `python3 scripts/verify_drafts.py status` in the private checkout for live counts. Use the [review handoff](.agents/skills/deuxmots-review-status/SKILL.md) for follow-up. Keep individual questions, decisions and source material local.
 
-## v0.2 — vocabulary expansion
+## v0.2 — vocabulary expansion (closed)
 
 - [x] Publish the application after sample tests, CI and release tag verification.
 - [x] Build the private LAN package with all four English levels and existing French topics. Verify all new IDs and confirmation markers against the source checks.
-- [ ] **P1 · Deploy and validate.** Verify the running version and catalog on the target. Check Pre-intermediate as the default, existing references, group order and French topics. Test level switching, pagination, reveal, shuffle and reset on a phone and with a keyboard.
-- [ ] **P1 · Complete editorial approval.** Review Elementary first, then Upper-intermediate and Advanced. Record decisions and reconcile duplicate, incomplete and playable counts before promotion into the curated collection. Preserve flags until confirmed.
+- [x] Deploy and accept the private LAN release. The live release ID and group catalog matched the verified package of 11,448 cards across 374 groups. The project owner spot-checked random cards across levels, groups and both languages and found no issues in the sample.
 
-## Proposed v0.3 — dictionary migration
+Release acceptance used sampling. The 2,329 suggestions still awaiting confirmation retain their markers and remain in the editorial backlog.
 
-**P2 · Current focus is step 3 of 6.** Local parity checks passed and later steps have working implementations. Static CSV remains the default. The [migration plan](docs/wiktapi-migration-plan.md#milestones-and-acceptance-criteria) defines the full exit criteria.
+## v0.3 — migration close-out
 
-| Step | Evidence so far | Remaining acceptance work |
-| --- | --- | --- |
-| 1. Self-hosting | Local reference import and lookups verified | Measure capacity, import time and latency on intended hardware and verify the pinned runtime. |
-| 2. Content preservation | Local English and French checksums and payloads matched | Repeat parity and isolation checks for the final selected snapshot. |
-| 3. Enrichment | Initial collection coverage measured and review tooling available | Review senses, examples, IPA, audio rights and provenance. Record accepted changes or deliberate retention for every row. |
-| 4. Static publication | Immutable release tooling available | Rebuild the approved snapshot with notices and reviewed assets. Verify standalone operation without reference services. |
-| 5. API loading | Opt-in API, static provider and details/audio controls implemented | Verify equivalent decks, stable release handling and recovery from unavailable data or audio. |
-| 6. Deployment | Packaging and installation tools available | Verify Linux installation, phone and LAN access, service outage behavior, backup restore and rollback before switching defaults. |
+Reduced on 2026-12-28 to the work that accounts depend on. Every one of the 11,448 cards already has a meaning, translation and example, so another review of every row is not planned.
 
-Use the [dictionary workflow](docs/dictionary-workflow.md) to reproduce the checks. Complete step 1 before claiming self-hosted enrichment and steps 2–5 before production cutover.
+- [x] Check that card IDs are stable. No card or group ID changed across nine enriched and five base releases.
+- [x] Add an [automatic release check](docs/dictionary-workflow.md#immutable-releases-api-and-rollback) that stops when a card ID disappears or its prompt changes unexpectedly.
+- [x] Test [backup, restore and rollback](docs/dictionary-workflow.md#backup-and-recovery) on old-lenovo. A broken update restored v0.2 by itself after 9.7 seconds. Recovery from the backup took under a second. Files, service and catalog were identical afterwards.
+- [x] Confirm locally that practice recovers when the API is unavailable and after a release changes. An expired page now offers a working reload button.
+- [ ] Optional. Review British IPA found for 148 of the 3,325 English cards without IPA.
+
+**Pronunciation recordings were dropped on 2026-12-28.** A local pilot found suitable recordings for 3,171 of 11,448 cards (27.7%), 26.4% of English and 72.4% of French, and for few phrases. Learners can use the Oxford and Larousse links or the browser's read-aloud feature. The existing optional audio support stays in place unused.
+
+The [migration plan](docs/wiktapi-migration-plan.md#milestones-and-acceptance-criteria) keeps the original six steps for reference. Use the [dictionary workflow](docs/dictionary-workflow.md) to reproduce its checks. Static samples remain the public default.
+
+## v0.4 — user accounts and personalization (planned)
+
+After v0.3, validate the [accounts and personalization requirements](docs/accounts-and-personalization.md) on the private LAN before opening internet access. The [technical design](docs/accounts-technical-design.md) proposes a Go server and lists the [decisions](docs/accounts-technical-design.md#decisions) made so far.
+
+- [ ] **4.1–4.3** Add persistent accounts, manual invitations, email/password and Google sign-in with verified linking.
+- [ ] **4.4** Show guests the full course catalog and enforce one demonstration group per language, level and vocabulary type.
+- [ ] **4.5** Add private personal groups and Favorites using stable card IDs.
+- [ ] **4.6–4.8** Track visits and reveals, provide a personal dashboard and synchronize profile preferences.
+- [ ] **4.9** Verify access boundaries, persistence, backup and restoration, and desktop and mobile practice on old-lenovo.
+
+## v0.5 — public internet deployment on AWS (planned)
+
+Follow v0.4 acceptance with an HTTPS deployment, domain setup, monitoring, backups, rollback and cost controls. Check vocabulary and media redistribution rights before exposure. Retain invitation-only accounts and guest limits. Keep private data and credentials out of public builds and Git.
 
 ## Later work
 
+- **P3 · Dictionary enrichment.** Extend senses, examples and IPA from the local reference dictionary, and verify self-hosting on the target hardware. Moved from v0.3.
 - **P3 · Editorial follow-up.** Resolve outstanding suggestions by level, prioritizing reported mistakes. Recheck the counts after each review cycle.
-- **P3 · Additional courses.** Plan Collocations, Idioms and Phrasal verbs separately under the [course structure](docs/application-design.md#english-levels-and-vocabulary-types). Publish each only after content review and navigation checks.
+- **Proposed v0.6 · Additional courses.** Plan Collocations, Idioms and Phrasal verbs separately under the [course structure](docs/application-design.md#english-levels-and-vocabulary-types). Publish each only after content review and navigation checks.
 
 ## Keeping this roadmap current
 

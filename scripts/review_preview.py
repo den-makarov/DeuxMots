@@ -163,6 +163,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--lan', action='store_true', help='Build a private LAN release including labeled drafts')
     parser.add_argument('--verified', action='store_true', help='Show source-checked values from the private queue')
+    parser.add_argument('--accept-cards', nargs='*', default=[], metavar='ID',
+                        help='Card IDs reviewed for removal or a changed prompt')
     args = parser.parse_args()
     base = ROOT / 'data/local/private-migration/releases'
     revision = (base / 'current').read_text().strip()
@@ -185,7 +187,7 @@ def main():
     if args.lan:
         require((ROOT / 'data/private/level-enrichment/context.jsonl').is_file(), 'Missing enriched drafts')
     result = write_release(ROOT / 'data/local' / output / 'releases', 'private' if args.lan else 'private-review', revision,
-                           data, [], media, notices, data['coverage']['review'])
+                           data, [], media, notices, data['coverage']['review'], args.accept_cards)
     print(json.dumps(result))
 
 
