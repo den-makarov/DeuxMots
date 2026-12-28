@@ -1,10 +1,10 @@
 # DeuxMots roadmap
 
-Updated 2026-12-28 · Latest release [v0.1](https://github.com/den-makarov/DeuxMots/releases/tag/v0.1) · Development [0.2-dev](VERSION)
+Updated 2026-12-28 · Latest release [v0.2](https://github.com/den-makarov/DeuxMots/releases/tag/v0.2) · Development [0.3-dev](VERSION)
 
-**Next decision — approve Elementary for practice.** All three new English Words levels have completed both review passes. Elementary has independent source support for every draft. The other two levels still have suggestions to confirm. All three remain in private preview pending editorial approval.
+**Next step — verify the private LAN deployment.** The v0.2 application ships with samples only. A separate private package includes all three additional English Words levels with confirmation markers. Editorial follow-up continues independently of LAN access.
 
-This page tracks development priorities and release criteria. The v0.2 and v0.3 scopes below are proposals. Application releases and dictionary publication are separate decisions.
+This page tracks development priorities and release criteria. The v0.3 scope is proposed. Application releases and dictionary publication are separate decisions.
 
 ## Completed milestones
 
@@ -15,6 +15,7 @@ This page tracks development priorities and release criteria. The v0.2 and v0.3 
 | 2026-12-19 | Released v0.1 with static flashcard practice. Added public sample CI on main. |
 | 2026-12-23 | Started 0.2-dev, added feature and release workflows, and grouped long lists into pages of ten. |
 | 2026-12-24 | Merged resumable draft review, independent source checks and confirmation markers in the review preview. |
+| 2026-12-28 | Released v0.2 with group pagination, resumable review and source-checked LAN builds. Verified the separate private package against all 8,389 new entries. |
 
 ## English Words review
 
@@ -31,14 +32,12 @@ All 545 batches were assessed. Neither pass has pending or claimed work. The two
 
 Run `python3 scripts/verify_drafts.py status` in the private checkout for live counts. Use the [review handoff](.agents/skills/deuxmots-review-status/SKILL.md) for follow-up. Keep individual questions, decisions and source material local.
 
-## Proposed v0.2 — vocabulary expansion
+## v0.2 — vocabulary expansion
 
-Work through these steps in order. The public sample build stays available throughout.
-
-- [ ] **P1 · Approve Elementary.** Review proposed changes, record editorial decisions and promote approved cards. Reconcile draft, duplicate, incomplete and playable counts before publication.
-- [ ] **P1 · Review Upper-intermediate and Advanced for publication.** Decide whether flagged suggestions may enter practice. Preserve visible confirmation markers if allowed. Otherwise hold those items in preview and account for exclusions.
-- [ ] **P1 · Validate all four levels.** Preserve Pre-intermediate as the default, existing references, group order and French topics. Test level switching, pagination, reveal, shuffle and reset on a phone and with a keyboard on the target deployment.
-- [ ] **P2 · Release the application.** Confirm the approved collection works with the selected build, run `make lint check` and verify CI, the release tag and the published version using the [release workflow](.agents/skills/deuxmots-release/SKILL.md).
+- [x] Publish the application after sample tests, CI and release tag verification.
+- [x] Build the private LAN package with all four English levels and existing French topics. Verify all new IDs and confirmation markers against the source checks.
+- [ ] **P1 · Deploy and validate.** Verify the running version and catalog on the target. Check Pre-intermediate as the default, existing references, group order and French topics. Test level switching, pagination, reveal, shuffle and reset on a phone and with a keyboard.
+- [ ] **P1 · Complete editorial approval.** Review Elementary first, then Upper-intermediate and Advanced. Record decisions and reconcile duplicate, incomplete and playable counts before promotion into the curated collection. Preserve flags until confirmed.
 
 ## Proposed v0.3 — dictionary migration
 
