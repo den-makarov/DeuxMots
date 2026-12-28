@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -38,6 +39,7 @@ type Handler struct {
 	store  *Store
 	static fs.FS
 	index  []byte
+	guests *guestAccess // Nil when accounts are off, so everything is open.
 }
 
 // NewHandler fixes the application files at startup. The catalog follows the current release.
@@ -56,6 +58,8 @@ func NewHandler(store *Store, static fs.FS) (*Handler, error) {
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "+
+		"media-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		fail(w, http.StatusMethodNotAllowed, "method_not_allowed", "Only reading is supported")
@@ -69,11 +73,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/media/"):
 		h.release(w, r)
 	default:
-		h.asset(w, p)
+		h.asset(w, r)
 	}
 }
 
-func (h *Handler) asset(w http.ResponseWriter, name string) {
+func (h *Handler) asset(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Path
 	if name == "/apple-touch-icon-precomposed.png" {
 		name = "/apple-touch-icon.png"
 	}
@@ -81,6 +86,15 @@ func (h *Handler) asset(w http.ResponseWriter, name string) {
 	if !ok {
 		http.Error(w, "File not found", http.StatusNotFound)
 		return
+	}
+	if name == "/THIRD_PARTY_NOTICES.md" {
+		if guest, err := h.guest(w, r); err != nil {
+			unavailable(w, err)
+			return
+		} else if guest {
+			send(w, kind, h.guests.credits)
+			return
+		}
 	}
 	raw, err := fs.ReadFile(h.static, name[1:])
 	if err != nil {
@@ -97,8 +111,13 @@ func (h *Handler) release(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusServiceUnavailable, "release_unavailable", "No valid published release")
 		return
 	}
+	guest, err := h.guest(w, r)
+	if err != nil {
+		unavailable(w, err)
+		return
+	}
 	if r.URL.Path == "/api/v1/catalog" {
-		reply(w, http.StatusOK, active.catalog)
+		h.catalog(w, active, guest)
 		return
 	}
 	group := groupPath.FindStringSubmatch(r.URL.Path)
@@ -126,6 +145,10 @@ func (h *Handler) release(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusGone, "release_expired", "Release unavailable for this collection")
 		return
 	}
+	if guest && !h.open(selected, group, details, media) {
+		fail(w, http.StatusForbidden, "sign_in_required", "Sign in to use this group")
+		return
+	}
 	switch {
 	case group != nil:
 		cards, ok := selected.groups[group[1]]
@@ -133,7 +156,14 @@ func (h *Handler) release(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusNotFound, "not_found", "Unknown group")
 			return
 		}
-		reply(w, http.StatusOK, selected.envelope(map[string]any{"groupId": group[1], "cards": cards}))
+		var body any = cards
+		if guest {
+			if body, err = guestCards(cards); err != nil {
+				unavailable(w, err)
+				return
+			}
+		}
+		reply(w, http.StatusOK, selected.envelope(map[string]any{"groupId": group[1], "cards": body}))
 	case details != nil:
 		card, ok := selected.cards[details[1]]
 		if !ok {
@@ -158,6 +188,43 @@ func (h *Handler) release(w http.ResponseWriter, r *http.Request) {
 		}
 		send(w, kind, raw)
 	}
+}
+
+// open reports whether a guest may read the requested item. Items that do not exist count as locked.
+func (h *Handler) open(release *Release, group, details, media []string) bool {
+	switch {
+	case group != nil:
+		return h.guests.demo[group[1]]
+	case details != nil:
+		return h.guests.demo[release.cards[details[1]].group]
+	default:
+		return slices.ContainsFunc(release.media[media[1]], func(id string) bool { return h.guests.demo[id] })
+	}
+}
+
+func (h *Handler) catalog(w http.ResponseWriter, release *Release, guest bool) {
+	switch {
+	case guest:
+		body, err := release.guestCatalog(h.guests.demo)
+		if err != nil {
+			unavailable(w, err)
+			return
+		}
+		reply(w, http.StatusOK, body)
+	case h.guests != nil:
+		body := map[string]any{"viewer": "learner"}
+		for key, value := range release.catalog {
+			body[key] = value
+		}
+		reply(w, http.StatusOK, body)
+	default:
+		reply(w, http.StatusOK, release.catalog)
+	}
+}
+
+func unavailable(w http.ResponseWriter, err error) {
+	slog.Error("access", "error", err)
+	fail(w, http.StatusServiceUnavailable, "temporarily_unavailable", "Try again later")
 }
 
 func (r *Release) envelope(body map[string]any) map[string]any {

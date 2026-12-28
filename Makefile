@@ -60,6 +60,7 @@ server-check: server
 
 # Try accounts on this computer with sample words and a made-up Google. Invite invited@example.org first.
 ACCOUNTS_DB ?= data/local/accounts-demo/users.sqlite
+DEMO_GROUPS ?= data/samples/demo-groups.txt
 .PHONY: accounts-demo
 accounts-demo: server
 	@test -f "$(RELEASES)/current" || { echo "Run make dictionary-import dictionary-publish first." >&2; exit 1; }
@@ -69,7 +70,7 @@ accounts-demo: server
 	@dist/fake-google & fake=$$!; trap 'kill $$fake 2>/dev/null' EXIT; trap 'exit 0' INT TERM; \
 	DEUXMOTS_BASE_URL=http://localhost:$(PORT) DEUXMOTS_TEST_ISSUER=http://127.0.0.1:8099 \
 	DEUXMOTS_GOOGLE_CLIENT_ID=demo DEUXMOTS_GOOGLE_CLIENT_SECRET=demo \
-	$(SERVER) --releases "$(RELEASES)" --port "$(PORT)" --accounts-db "$(ACCOUNTS_DB)"
+	$(SERVER) --releases "$(RELEASES)" --port "$(PORT)" --accounts-db "$(ACCOUNTS_DB)" --demo-groups "$(DEMO_GROUPS)"
 
 # Explicit staging profile; these do not change the installed service or static defaults.
 COLLECTION ?= samples

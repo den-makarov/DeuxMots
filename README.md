@@ -135,8 +135,10 @@ dist/deuxmots-server --releases data/local/releases --port 8004
 #### Accounts (in development)
 
 Accounts for v0.4 are off unless the server gets a user database with `--accounts-db`. Guests can
-still open every group, so do not use accounts on a shared address yet. Try them on one computer
-with sample words and a made-up Google, which offers an invited and an uninvited person:
+then practice only the groups listed in the file given with `--demo-groups`, one group ID per line
+and at most one per language, level and type. Other groups show a lock and need sign-in. Without the
+file every group is locked. See [the sample list](data/samples/demo-groups.txt). HTTPS and installation
+on a shared server are not ready yet. Try accounts on one computer with sample words and a made-up Google, which offers an invited and an uninvited person:
 
 ```sh
 make dictionary-import dictionary-publish

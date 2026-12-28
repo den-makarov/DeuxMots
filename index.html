@@ -12,7 +12,7 @@
 </head>
 <body>
   <div class="page">
-    <header class="header"><a class="brand" href="./" aria-label="DeuxMots home"><span class="brand-mark">d<span>m</span></span><span>deuxmots<span class="brand-dot">.</span></span></a><span class="header-note">A LITTLE LANGUAGE PRACTICE</span></header>
+    <header class="header"><a class="brand" href="./" aria-label="DeuxMots home"><span class="brand-mark">d<span>m</span></span><span>deuxmots<span class="brand-dot">.</span></span></a><span id="header-note" class="header-note">A LITTLE LANGUAGE PRACTICE</span><a id="account-link" class="about-link" href="/account" hidden>Account</a></header>
     <main>
       <div class="intro"><div><p class="eyebrow"><span class="sparkle">✳</span> A MOMENT FOR WORDS</p><h1>One word at a time<span>.</span></h1><p class="subtitle">A little practice goes a long way.</p></div><div class="intro-decoration" aria-hidden="true">bonjour<br><span>hello</span></div></div>
       <section id="practice" class="practice" aria-label="Flashcard practice" aria-busy="true">
@@ -28,6 +28,11 @@
         <p id="empty" class="error" role="status" hidden>No words are available for this selection yet. Try another language or group.</p>
         <button id="retry" type="button" class="button button-secondary" hidden>Try again</button>
         <div id="error" class="error" role="alert" hidden></div>
+        <section id="locked" class="locked" aria-labelledby="locked-title" hidden>
+          <h2 id="locked-title">Sign in to practice this group</h2>
+          <p role="status">Guests can practice one free group at each level. Sign in to practice all groups.</p>
+          <div class="actions"><button id="sign-in" class="button button-primary" type="button">Sign in</button><button id="continue-guest" class="button button-secondary" type="button">Continue as guest</button></div>
+        </section>
         <div id="flashcard" class="flashcard" aria-live="polite" aria-atomic="true" hidden>
           <div class="card-top"><span id="prompt-language" class="language-pill"></span><span class="card-star" aria-hidden="true">✳</span></div>
           <div class="word-area"><p id="prompt-word" class="word"></p><p id="prompt-ipa" class="ipa"></p></div>

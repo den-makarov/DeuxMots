@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +21,8 @@ var pageSource string
 
 var page = template.Must(template.New("page").Parse(pageSource))
 
+var groupID = regexp.MustCompile(`^[a-z0-9-]{1,80}$`)
+
 const attemptLife = 10 * time.Minute
 
 // Handler adds sign-in, sign-out and the account page to the practice app.
@@ -27,6 +31,7 @@ type Handler struct {
 	google *google
 	secure bool
 	limit  *limiter
+	known  func(string) bool
 	routes http.Handler
 }
 
@@ -36,7 +41,7 @@ func NewHandler(store *Store, config Config, next http.Handler) (*Handler, error
 	if err != nil {
 		return nil, err
 	}
-	h := &Handler{store: store, google: newGoogle(config, base), secure: base.Scheme == "https",
+	h := &Handler{store: store, known: config.KnownGroup, google: newGoogle(config, base), secure: base.Scheme == "https",
 		limit: &limiter{max: 20, window: 10 * time.Minute, now: store.now}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /account", h.account)
@@ -74,7 +79,7 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 		h.message(w, http.StatusTooManyRequests, "Too many sign-in attempts. Wait a few minutes and try again.")
 		return
 	}
-	attempt := newAttempt()
+	attempt := newAttempt(h.group(r.URL.Query().Get("group")))
 	target, err := h.google.start(attempt)
 	if err != nil {
 		slog.Error("sign-in provider", "error", err)
@@ -123,7 +128,20 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	h.setCookie(w, "session", token, sessionLife)
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, "/account", http.StatusSeeOther)
+	target := "/"
+	// The cookie could have been edited, so check the group again.
+	if group := h.group(attempt.group); group != "" {
+		target += "?" + url.Values{"group": {group}}.Encode()
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+// group returns the ID if it names an existing group and fits in a cookie.
+func (h *Handler) group(id string) string {
+	if h.known == nil || !groupID.MatchString(id) || !h.known(id) {
+		return ""
+	}
+	return id
 }
 
 func (h *Handler) signOut(w http.ResponseWriter, r *http.Request) {

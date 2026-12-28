@@ -8,6 +8,7 @@ export async function apiProvider(fetcher = globalThis.fetch) {
         const response = await fetcher(path, { signal: controller.signal, cache: 'no-store' });
         if (!response.ok) {
           const error = new Error(response.status === 410 ? 'This vocabulary release has expired. Reload the page.' : 'Words are temporarily unavailable. Try again.');
+          error.signIn = response.status === 403;
           error.permanent = response.status < 500;
           throw error;
         }

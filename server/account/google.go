@@ -26,6 +26,8 @@ type Config struct {
 	BaseURL, ClientID, ClientSecret string
 	// Issuer replaces Google with a local test provider. It works only for a site on this computer.
 	Issuer string
+	// KnownGroup accepts a group to open after sign-in. Nothing else is accepted as a return address.
+	KnownGroup func(id string) bool
 }
 
 func (c Config) validate() (*url.URL, error) {
@@ -89,20 +91,22 @@ func (g *google) connect() (*oidc.Provider, oauth2.Config, error) {
 }
 
 // attempt ties one sign-in to the browser that started it.
-type attempt struct{ state, nonce, verifier string }
+type attempt struct{ state, nonce, verifier, group string }
 
-func newAttempt() attempt {
-	return attempt{state: rand.Text(), nonce: rand.Text(), verifier: oauth2.GenerateVerifier()}
+func newAttempt(group string) attempt {
+	return attempt{group: group, state: rand.Text(), nonce: rand.Text(), verifier: oauth2.GenerateVerifier()}
 }
 
-func (a attempt) encode() string { return a.state + "." + a.nonce + "." + a.verifier }
+func (a attempt) encode() string {
+	return strings.Join([]string{a.state, a.nonce, a.verifier, a.group}, ".")
+}
 
 func decodeAttempt(raw string) (attempt, bool) {
 	parts := strings.Split(raw, ".")
-	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+	if len(parts) != 4 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
 		return attempt{}, false
 	}
-	return attempt{parts[0], parts[1], parts[2]}, true
+	return attempt{parts[0], parts[1], parts[2], parts[3]}, true
 }
 
 func (g *google) start(a attempt) (string, error) {
