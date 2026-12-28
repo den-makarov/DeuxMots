@@ -1,5 +1,7 @@
 # DeuxMots
 
+See the [project roadmap](ROADMAP.md) for current priorities, vocabulary review progress and proposed releases.
+
 An opt-in [API dictionary staging workflow](docs/dictionary-workflow.md) now preserves existing cards in immutable API/static releases. The [WiktApi migration plan](docs/wiktapi-migration-plan.md) tracks remaining self-hosting, enrichment and deployment gates. The static setup below remains the default.
 
 The separate [local Wiktionary reference dictionary](docs/lexicon-reference.md) provides real English/French entries, senses, examples and pronunciation metadata from Kaikki dumps. The [private merge workflow](docs/dictionary-workflow.md#local-merge-and-release-verification) explains how to review candidates, publish and verify the API and rollback. Download/import and lookup commands are explicit; reference entries never automatically replace learning cards.
