@@ -60,6 +60,7 @@ The [migration plan](docs/wiktapi-migration-plan.md#milestones-and-acceptance-cr
 Validate the [accounts and personalization requirements](docs/accounts-and-personalization.md) on the private LAN before opening internet access. The [technical design](docs/accounts-technical-design.md) proposes a Go server and lists the [decisions](docs/accounts-technical-design.md#decisions) made so far.
 
 - [x] **Stage 1.** Go server with the existing read-only API, released in v0.3.
+- [x] **Stage 2.** Invitations, users, admin commands and Google sign-in, tested on one computer with a made-up Google. Off by default and not deployed.
 - [ ] **4.1–4.3** Add persistent accounts, manual invitations, email/password and Google sign-in with verified linking.
 - [ ] **4.4** Show guests the full course catalog and enforce one demonstration group per language, level and vocabulary type.
 - [ ] **4.5** Add private personal groups and Favorites using stable card IDs.

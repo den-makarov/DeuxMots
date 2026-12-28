@@ -132,7 +132,26 @@ make dictionary-import dictionary-publish   # sample release for a local run
 dist/deuxmots-server --releases data/local/releases --port 8004
 ```
 
-Accounts for v0.4 will extend this server. See the [technical design](docs/accounts-technical-design.md).
+#### Accounts (in development)
+
+Accounts for v0.4 are off unless the server gets a user database with `--accounts-db`. Guests can
+still open every group, so do not use accounts on a shared address yet. Try them on one computer
+with sample words and a made-up Google, which offers an invited and an uninvited person:
+
+```sh
+make dictionary-import dictionary-publish
+make accounts-demo
+```
+
+Administration uses the same program. Run it without a command to list all commands:
+
+```sh
+dist/deuxmots-server admin --db data/local/accounts-demo/users.sqlite list-users
+```
+
+For real Google sign-in set `DEUXMOTS_BASE_URL`, `DEUXMOTS_GOOGLE_CLIENT_ID` and
+`DEUXMOTS_GOOGLE_CLIENT_SECRET` in the environment. The callback address is the base URL followed by
+`/auth/google/callback`. Keep the secret out of Git. See the [technical design](docs/accounts-technical-design.md).
 
 ## Alternative and private dictionaries
 

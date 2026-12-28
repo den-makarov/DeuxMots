@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ef">
+  <title>Account — DeuxMots</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <a class="brand" href="/" aria-label="DeuxMots home"><span class="brand-mark">d<span>m</span></span><span>deuxmots<span class="brand-dot">.</span></span></a>
+      <a class="about-link" href="/">← Back to practice</a>
+    </header>
+    <main class="about">
+      <h1>Account<span>.</span></h1>
+      <div class="practice">
+        {{with .Message}}<p class="error" role="alert">{{.}}</p>{{end}}
+        {{if .User}}
+        <p>Signed in as <strong>{{.User.Name}}</strong><br>{{.User.Email}}</p>
+        <div class="actions">
+          <form method="post" action="/sign-out"><button class="button button-primary" type="submit">Sign out</button></form>
+          <form method="post" action="/sign-out-everywhere"><button class="button button-secondary" type="submit">Sign out on all devices</button></form>
+        </div>
+        {{else}}
+        <p>Accounts are by invitation. Use the Google account with the invited address.</p>
+        <form class="actions" method="get" action="/auth/google/start"><button class="button button-primary" type="submit">Continue with Google</button></form>
+        {{end}}
+      </div>
+    </main>
+  </div>
+</body>
+</html>
