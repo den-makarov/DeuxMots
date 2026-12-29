@@ -48,3 +48,23 @@ jobs:
       - name: Check libraries for known vulnerabilities
         working-directory: server
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  proxy:
+    name: HTTPS proxy checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: proxy/go.mod
+          cache-dependency-path: proxy/go.sum
+      - name: Test, including a certificate from a local test authority
+        run: make proxy-check
+      - name: Install with real systemd
+        run: sh proxy/setup_test.sh dist/deuxmots-proxy
+      - name: Check libraries for known vulnerabilities
+        working-directory: proxy
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
