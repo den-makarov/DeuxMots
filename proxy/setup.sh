@@ -70,6 +70,8 @@ sleep 3 # A wrong port or a missing permission shows up at once.
 if ! systemctl is-active --quiet deuxmots-proxy; then
 	journalctl -u deuxmots-proxy -n 15 --no-pager >&2 || true
 	echo "The proxy did not start." >&2
+	echo "Programs that use its ports 80 and 443, if any:" >&2
+	ss -Hltnp '( sport = :80 or sport = :443 )' >&2 || true
 	exit 1
 fi
 started=yes
