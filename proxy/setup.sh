@@ -35,9 +35,27 @@ chmod 755 deuxmots-proxy
 	echo "Nothing was changed. Correct $config/env and run this script again." >&2
 	exit 1
 }
-# Keep the working version until the new one has started.
+# Keep the working version until the new one has started. Any early end of this script returns it.
 old=$(mktemp -d)
-trap 'rm -rf "$old"' EXIT
+started=
+finish() {
+	status=$?
+	trap - EXIT
+	trap '' HUP INT TERM
+	set +e
+	if [ -z "$started" ] && [ -e "$old/unit" ]; then
+		install -m 755 "$old/program" "$program/deuxmots-proxy.new" &&
+			mv "$program/deuxmots-proxy.new" "$program/deuxmots-proxy" &&
+			install -m 644 "$old/unit" "$unit" &&
+			echo "The previous version is back. Changes in $config/env were kept." >&2
+		systemctl daemon-reload
+		systemctl restart deuxmots-proxy
+	fi
+	rm -rf "$old"
+	exit "$status"
+}
+trap finish EXIT
+trap 'exit 1' HUP INT TERM
 if [ -e "$program/deuxmots-proxy" ] && [ -e "$unit" ]; then
 	cp -p "$program/deuxmots-proxy" "$old/program"
 	cp -p "$unit" "$old/unit"
@@ -50,16 +68,9 @@ systemctl enable --quiet deuxmots-proxy
 systemctl restart deuxmots-proxy || true # Checked below.
 sleep 3 # A wrong port or a missing permission shows up at once.
 if ! systemctl is-active --quiet deuxmots-proxy; then
-	journalctl -u deuxmots-proxy -n 15 --no-pager >&2
+	journalctl -u deuxmots-proxy -n 15 --no-pager >&2 || true
 	echo "The proxy did not start." >&2
-	if [ -e "$old/unit" ]; then
-		install -m 755 "$old/program" "$program/deuxmots-proxy.new"
-		mv "$program/deuxmots-proxy.new" "$program/deuxmots-proxy"
-		install -m 644 "$old/unit" "$unit"
-		systemctl daemon-reload
-		systemctl restart deuxmots-proxy || true
-		echo "The previous version is back. Changes in $config/env were kept." >&2
-	fi
 	exit 1
 fi
+started=yes
 echo "The proxy is running. Watch the certificate request with: sudo journalctl -fu deuxmots-proxy"
