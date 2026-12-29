@@ -56,7 +56,7 @@ func AdminFile(out io.Writer, path string, args []string) (handled bool, err err
 		if kept != "" {
 			fmt.Fprintln(out, "Kept the replaced database as", kept)
 		}
-		fmt.Fprintln(out, "Restored. Everyone has to sign in again. Repeat any later disable-user or delete-user command.")
+		fmt.Fprintln(out, "Restored. Everyone has to sign in again. Before restarting, run list-users and reconcile access changes since the backup (disable-user, delete-user, revoke-invite).")
 		return true, nil
 	}
 }

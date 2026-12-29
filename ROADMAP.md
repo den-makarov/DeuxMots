@@ -1,6 +1,6 @@
 # DeuxMots roadmap
 
-Updated 2026-12-28 · Latest release [v0.3](https://github.com/den-makarov/DeuxMots/releases/tag/v0.3) · Development [0.4-dev](VERSION)
+Updated 2026-12-29 · Latest release [v0.3](https://github.com/den-makarov/DeuxMots/releases/tag/v0.3) · Development [0.4-dev](VERSION)
 
 **v0.3 is closed.** The private LAN deployment runs on the new Go server. The public release contains only sample vocabulary. Accounts for v0.4 are next, starting with users, invitations and Google sign-in.
 
@@ -68,6 +68,29 @@ Validate the [accounts and personalization requirements](docs/accounts-and-perso
 - [ ] **4.5** Add private personal groups and Favorites using stable card IDs.
 - [ ] **4.6–4.8** Track visits and reveals, provide a personal dashboard and synchronize profile preferences.
 - [ ] **4.9** Verify access boundaries, persistence, backup and restoration, and desktop and mobile practice on old-lenovo.
+
+### Security follow-up before public access
+
+The maintainer owns these checks for v0.4. Review outstanding items before
+the next release and record evidence privately for any sensitive checks.
+
+- [ ] **M-01 · Deployment.** Complete Stage 4 on the target LAN host. Verify
+  the real domain and certificate, Google sign-in for an invited account,
+  refusal for an uninvited account and guest restrictions after sign-out.
+- [ ] **M-02 · Recovery.** Run the [restore checklist](docs/dictionary-workflow.md#restore-accounts-and-reconcile-access)
+  on the target using disposable accounts. Confirm a disabled user, deleted
+  user and revoked invitation remain denied after reconciliation. Check that
+  an approved user can sign in again. Reconciliation is manual.
+- [ ] **L-01 and L-02 · CI.** Obtain independent review of the action pins,
+  weekly Dependabot configuration and npm audit gate. Verify all jobs on the
+  exact pushed revision and confirm Dependabot recognizes the configuration
+  on the default branch.
+- [ ] **I-01 · GitHub protections.** Secret scanning and push protection were
+  enabled on 2026-12-29. Enable CodeQL default setup for supported languages
+  and workflows, verify the first completed analysis and triage its results.
+  Recheck protections and review whether to enable Dependabot security updates.
+- [ ] Complete independent [security review](SECURITY.md) of the deployment,
+  recovery evidence and remaining findings before opening internet access.
 
 ## v0.5 — public internet deployment on AWS (planned)
 

@@ -318,17 +318,42 @@ saves it as `data/local/backups/users-latest.sqlite`, replacing the previous cop
 make fetch-user-backup TARGET=user@server
 ```
 
-To restore a copy on the server, set `copy` to the chosen file:
+### Restore accounts and reconcile access
+
+Use this checklist for a manual restore. The operator must confirm current access
+before restarting. Restoring clears sessions but also returns account and
+invitation permissions to their state at backup time.
+
+1. Identify the backup time and obtain a trusted, private record of subsequent
+   access decisions. If the current database is readable, compare its
+   `list-users` output before replacement. Keep addresses and IDs out of Git,
+   tickets and shared logs. Set `copy` to the chosen backup path.
+2. Verify the copy, stop the service and restore. Stop on any error. The
+   restore command retains the replaced database and prints its location.
 
 ```sh
-systemctl --user stop deuxmots-api
-~/deuxmots-api/deuxmots-server admin --db ~/.local/share/deuxmots/users.sqlite restore "$copy"
-systemctl --user start deuxmots-api
+account_admin() {
+  ~/deuxmots-api/deuxmots-server admin --db ~/.local/share/deuxmots/users.sqlite "$@"
+}
+account_admin verify-backup "$copy" &&
+  systemctl --user stop deuxmots-api &&
+  account_admin restore "$copy" &&
+  account_admin list-users
 ```
 
-The command refuses a damaged copy and a running server, and keeps the replaced database. Everyone has
-to sign in again. Changes since the copy are lost, so repeat later `disable-user` and `delete-user`
-commands.
+3. Keep the service stopped. Compare every active account and pending invitation
+   with current approvals. Use `account_admin disable-user ID` for suspended
+   accounts and `account_admin revoke-invite EMAIL` for withdrawn invitations.
+   If the backup predates registration, a subsequently removed user may appear
+   as a pending invitation. Revoke it too. For confirmed deletions, verify the
+   restored ID against the decision before running `account_admin delete-user ID`.
+4. Run `account_admin list-users` again and `account_admin stats`. Confirm
+   the approved users, pending invitations and zero signed-in users. Leave
+   the service stopped if the record is incomplete or any discrepancy remains.
+5. Only after reconciliation, run `systemctl --user start deuxmots-api`.
+   Confirm guest restrictions and fresh sign-in for an approved test account.
+   Stop the service again if checks fail. Record the date, operator and outcome
+   privately. Apply this checklist again if restoring the retained copy.
 
 ## Single-directory Linux updates
 
