@@ -16,6 +16,12 @@ Source copies without Git or an archive commit use `local` in place of the hash.
 The application version is separate from the immutable dictionary release ID.
 Development uses a suffix such as `0.2-dev`. A release uses `0.2` and tag `v0.2`, then development resumes at `0.3-dev`.
 
+### Contributing
+
+Start with the [agent and architecture guide](AGENTS.md). Select the
+[engineering checks](docs/quality.md) for the affected areas and complete
+the [security assessment](SECURITY.md) before handoff.
+
 ### Codex workflows
 
 - [Create new release](.agents/skills/deuxmots-release/SKILL.md) runs the release checks, publishes the GitHub release and opens the next development cycle.
@@ -36,7 +42,7 @@ Open http://127.0.0.1:8000 and use `make stop` when finished. `make start` autom
 
 `make tests` requires Python 3.9+, Node.js, and npm. For linting use Node.js 20.19+, 22.13+, or 24+, run `npm ci` once, then `make lint`.
 
-GitHub Actions runs `npm ci` and `make lint check` on every push to any branch or tag. CI uses a GitHub-hosted Ubuntu runner with Node.js 24, Python 3.12 and the public dictionaries in `data/samples`. The build and package stay on the temporary runner. CI uploads no artifacts.
+GitHub Actions runs `npm audit --include=dev --audit-level=high`, `npm ci` and `make lint check` on every push to any branch or tag. CI uses a GitHub-hosted Ubuntu runner with Node.js 24, Python 3.12 and the public dictionaries in `data/samples`. The build and package stay on the temporary runner. CI uploads no artifacts.
 
 ## Learning modes and dictionary data
 

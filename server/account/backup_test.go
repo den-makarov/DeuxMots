@@ -116,3 +116,38 @@ func TestOldBackupsExpire(t *testing.T) {
 		t.Errorf("%d files remain", len(entries))
 	}
 }
+
+func TestRestoreAccessChecklist(t *testing.T) {
+	s := newSite(t, alice)
+	s.must(s.store.Invite(ctx, alice.Email))
+	s.browser().signIn(alice)
+	const pending = "pending@example.org"
+	s.must(s.store.Invite(ctx, pending))
+	saved, err := Backup(s.path, filepath.Join(filepath.Dir(s.path), "backups"), time.Now().Add(-time.Minute))
+	s.must(err)
+	s.must(s.store.DisableUser(ctx, alice.Email))
+	s.must(s.store.RevokeInvite(ctx, pending))
+	s.must(s.store.Close())
+
+	var out strings.Builder
+	handled, err := AdminFile(&out, s.path, []string{"restore", saved})
+	s.must(err)
+	if !handled || !strings.Contains(out.String(), "Before restarting") || !strings.Contains(out.String(), "revoke-invite") {
+		t.Fatalf("missing reconciliation reminder: %s", out.String())
+	}
+	s.store, err = Open(s.path)
+	s.must(err)
+	run := func(args ...string) string {
+		out.Reset()
+		s.must(s.store.Admin(ctx, &out, args))
+		return out.String()
+	}
+	if before := run("list-users"); !strings.Contains(before, "active") || !strings.Contains(before, " pending ") {
+		t.Fatalf("expected the older permissions: %s", before)
+	}
+	run("disable-user", alice.Email)
+	run("revoke-invite", pending)
+	if after := run("list-users"); !strings.Contains(after, "disabled") || !strings.Contains(after, "revoked") {
+		t.Fatalf("permissions were not reconciled: %s", after)
+	}
+}
