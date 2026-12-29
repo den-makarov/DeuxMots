@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 )
 
 var (
@@ -49,10 +50,19 @@ type Store struct {
 	directory string
 	mu        sync.Mutex
 	loaded    map[string]*Release
+	failed    map[string]failure
 }
 
+type failure struct {
+	err   error
+	until time.Time
+}
+
+// A damaged release is checked again after this time, so requests for it cannot block the others.
+const checkAgain = 5 * time.Second
+
 func NewStore(directory string) *Store {
-	return &Store{directory: directory, loaded: map[string]*Release{}}
+	return &Store{directory: directory, loaded: map[string]*Release{}, failed: map[string]failure{}}
 }
 
 // Current returns the release named by the current pointer, which may change while running.
@@ -68,7 +78,7 @@ func (s *Store) Current() (*Release, error) {
 	return s.Release(id)
 }
 
-// Release returns one release and verifies it on first use. Failures are not remembered.
+// Release returns one release and verifies it on first use. Failures are remembered briefly.
 func (s *Store) Release(id string) (*Release, error) {
 	if !releaseID.MatchString(id) {
 		return nil, errors.New("invalid release ID")
@@ -82,8 +92,13 @@ func (s *Store) Release(id string) (*Release, error) {
 	if release := s.loaded[id]; release != nil {
 		return release, nil
 	}
+	if last := s.failed[id]; time.Now().Before(last.until) {
+		return nil, last.err
+	}
+	delete(s.failed, id)
 	release, err := load(path, id)
 	if err != nil {
+		s.failed[id] = failure{err, time.Now().Add(checkAgain)}
 		return nil, err
 	}
 	s.loaded[id] = release

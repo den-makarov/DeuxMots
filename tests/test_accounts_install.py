@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import socket
 import sqlite3
 import subprocess
@@ -128,8 +129,7 @@ class AccountsInstallTest(unittest.TestCase):
         refused.exception.close()
         self.update(accounts=False)
         self.assertIsNone(self.viewer())
-        self.assertFalse(self.systemd.timer)
-        self.assertFalse((self.unit.parent / install_api.BACKUP_TIMER).exists())
+        self.assertTrue(self.systemd.timer)  # It also deletes personal data after 30 days.
         self.assertIn('learner@example.org', self.admin('list-users'))
 
     def test_daily_backup_command_works_as_written(self):
@@ -201,7 +201,7 @@ class AccountsInstallTest(unittest.TestCase):
         self.assertFalse(self.systemd.timer)
         self.assertFalse((self.unit.parent / install_api.BACKUP_TIMER).exists())
 
-    def test_failed_timer_is_undone_in_both_directions(self):
+    def test_failed_timer_is_undone(self):
         self.update()
         timer = self.unit.parent / install_api.BACKUP_TIMER
 
@@ -216,11 +216,131 @@ class AccountsInstallTest(unittest.TestCase):
             self.update(accounts=True)
         self.assertIsNone(self.viewer())
         self.assertFalse(timer.exists())
+
+    def assert_returned(self, installed, viewer='guest'):
+        self.assertEqual(install_api.inventory(self.home / 'deuxmots-api'), installed)
+        self.assertEqual(self.viewer(), viewer)
+        self.assertEqual(sorted(p.name for p in self.home.glob('.deuxmots-*')), [])
+
+    def new_version(self):
+        """Package a release that differs from the installed one and return the installed files."""
+        installed = install_api.inventory(self.home / 'deuxmots-api')
+        payload = dictionary.inventory(dictionary.ROOT / 'data/samples')[1]
+        dictionary.write_release(self.releases, 'samples', 'test-2', payload, [], {}, 'Other notices', {})
+        self.package(SERVER)
+        return installed
+
+    def test_recovery_continues_when_steps_fail(self):
         self.update(accounts=True)
-        with failing('disable'), self.assertRaises(subprocess.CalledProcessError):
-            self.update(accounts=False)
+        installed = self.new_version()
+        broken = False
+
+        def systemctl(*args, check=True):
+            if broken and args[0] == 'daemon-reload' and check:
+                raise subprocess.CalledProcessError(1, 'systemctl')
+            self.systemd(*args, check=check)
+
+        def fail(*_):
+            nonlocal broken
+            broken = True
+            raise RuntimeError('failed')
+
+        class Closed:
+            def write(self, _):
+                raise BrokenPipeError
+
+            flush = write
+
+        with patch.object(install_api, 'systemctl', systemctl), patch.object(install_api, 'check_guest_access', fail), \
+                patch.object(sys, 'stderr', Closed()), self.assertRaisesRegex(RuntimeError, 'failed'):
+            self.update()
+        self.assert_returned(installed)
+        self.assertTrue(self.systemd.timer)
+        self.update()  # A failed update does not block the next one.
+        self.assertNotEqual(install_api.inventory(self.home / 'deuxmots-api'), installed)
+
+    def killed(self, moment):
+        """Stop an update without any recovery, as a power loss does."""
+        rename, write = Path.rename, install_api.write_file
+
+        def renaming(path, target):
+            if moment == 'between renames' and path.name == 'app':
+                raise KeyboardInterrupt
+            return rename(path, target)
+
+        def writing(path, content):
+            if moment == 'before the service file' and path == self.unit:
+                raise KeyboardInterrupt
+            write(path, content)
+
+        failing = KeyboardInterrupt if moment == 'before the check' else None
+        with patch.object(Path, 'rename', renaming), patch.object(install_api, 'write_file', writing), \
+                patch.object(install_api, 'check_guest_access', side_effect=failing), \
+                patch.object(install_api, 'roll_back'), self.assertRaises(KeyboardInterrupt):
+            self.update()
+
+    def test_next_update_repairs_an_interrupted_one(self):
+        self.update(accounts=True)
+        installed = self.new_version()
+        for moment in ('between renames', 'before the service file', 'before the check'):
+            with self.subTest(moment):
+                self.killed(moment)
+                self.systemd('stop')  # The computer restarted and the new version does not run.
+                self.assertTrue((self.home / install_api.RECORD).exists())
+                with patch.object(install_api, 'is_running', return_value=False):
+                    install_api.finish_interrupted_update(self.home)
+                self.assert_returned(installed)
+        self.killed('between renames')
+        self.update()
         self.assertEqual(self.viewer(), 'guest')
-        self.assertTrue(timer.exists() and self.systemd.timer)
+        self.assertNotEqual(install_api.inventory(self.home / 'deuxmots-api'), installed)
+
+    def test_running_new_version_is_not_undone(self):
+        self.update(accounts=True)
+        installed = self.new_version()
+        self.killed('before the check')
+        self.viewer()
+        self.admin('invite', 'later@example.org')
+        install_api.finish_interrupted_update(self.home)
+        self.assertNotEqual(install_api.inventory(self.home / 'deuxmots-api'), installed)
+        self.assertIn('later@example.org', self.admin('list-users'))
+        self.assertEqual(list(self.home.glob('.deuxmots-*')), [])
+
+    def test_stop_after_completion_keeps_the_new_version(self):
+        self.update(accounts=True)
+        installed = self.new_version()
+        with patch.object(install_api, 'finish_update', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.update()
+        self.systemd('stop')
+        install_api.finish_interrupted_update(self.home)
+        self.assertNotEqual(install_api.inventory(self.home / 'deuxmots-api'), installed)
+        self.assertEqual(list(self.home.glob('.deuxmots-*')), [])
+
+    def test_stop_signal_returns_the_previous_version(self):
+        self.update(accounts=True)
+        installed = self.new_version()
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.signal(signal.SIGTERM, install_api.stopped))
+        with patch.object(install_api, 'check_guest_access', lambda _: os.kill(os.getpid(), signal.SIGTERM)), \
+                self.assertRaisesRegex(RuntimeError, 'SIGTERM'):
+            self.update()
+        self.assert_returned(installed)
+
+    def test_half_written_service_file_is_cleaned_up(self):
+        self.update()
+        write = install_api.write_file
+
+        def full_disk(path, content):
+            if path.name == 'deuxmots-backup.service':
+                write(path, content)
+                raise OSError('No space left on device')
+            write(path, content)
+
+        with patch.object(install_api, 'write_file', full_disk), self.assertRaisesRegex(OSError, 'space'):
+            self.update(accounts=True)
+        self.assertIsNone(self.viewer())
+        self.assertFalse((self.unit.parent / 'deuxmots-backup.service').exists())
+        self.update(accounts=True)
+        self.assertEqual(self.viewer(), 'guest')
 
     @unittest.skipUnless(shutil.which('systemd-analyze'), 'Needs systemd')
     def test_systemd_accepts_the_service_files(self):

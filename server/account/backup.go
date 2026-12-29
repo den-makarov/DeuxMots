@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"modernc.org/sqlite"
@@ -20,12 +21,17 @@ const (
 	// deleted account.
 	backupLife   = 30 * 24 * time.Hour
 	backupLayout = "20060102T150405.000Z"
+	damagedMark  = ".damaged-"
+	// An interrupted command can leave an unfinished copy.
+	unfinishedLife = 24 * time.Hour
 )
 
 var backupName = regexp.MustCompile(`^users-(\d{8}T\d{6}\.\d{3}Z)\.sqlite$`)
 
 // ErrInUse means that another program has the database open.
 var ErrInUse = errors.New("the user database is in use; stop the server first")
+
+var errUnusable = errors.New("not a usable user database")
 
 // Backup writes a checked copy of the database into a private directory and removes copies older
 // than 30 days. The server may keep running. It never migrates the database.
@@ -36,6 +42,15 @@ func Backup(path, directory string, now time.Time) (string, error) {
 	if err := os.Chmod(directory, 0o700); err != nil {
 		return "", err
 	}
+	target, err := save(path, directory, now)
+	if err != nil {
+		return "", err
+	}
+	return target, expire(path, directory, now)
+}
+
+// save writes a checked copy and changes nothing else.
+func save(path, directory string, now time.Time) (string, error) {
 	db, err := openExisting(path, "rw")
 	if err != nil {
 		return "", err
@@ -63,10 +78,48 @@ func Backup(path, directory string, now time.Time) (string, error) {
 	if err := os.Rename(partial.Name(), target); err != nil {
 		return "", err
 	}
-	return target, expire(directory, now)
+	return target, nil
 }
 
-func expire(directory string, now time.Time) error {
+// expire deletes old backups, databases that a restore moved aside and unfinished copies.
+func expire(path, directory string, now time.Time) error {
+	if err := expireBackups(directory, now); err != nil {
+		return err
+	}
+	for pattern, life := range map[string]time.Duration{
+		filepath.Join(directory, ".partial-*"):          unfinishedLife,
+		filepath.Join(filepath.Dir(path), ".restore-*"): unfinishedLife,
+	} {
+		names, err := filepath.Glob(pattern)
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			info, err := os.Lstat(name)
+			if err == nil && now.Sub(info.ModTime()) >= life {
+				err = os.Remove(name)
+			}
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	names, err := filepath.Glob(path + damagedMark + "*")
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		stamp := strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(name, path+damagedMark), "-wal"), "-shm")
+		if made, err := time.Parse(backupLayout, stamp); err == nil && now.Sub(made) >= backupLife {
+			if err := os.Remove(name); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func expireBackups(directory string, now time.Time) error {
 	entries, err := os.ReadDir(directory)
 	if err != nil {
 		return err
@@ -99,17 +152,50 @@ func VerifyBackup(path string) error {
 		return err
 	}
 	if result != "ok" {
-		return fmt.Errorf("damaged database: %s", result)
+		return fmt.Errorf("%w: %s", errUnusable, result)
 	}
-	var version, tables int
-	if err := db.QueryRow("SELECT (SELECT user_version FROM pragma_user_version), COUNT(*) FROM sqlite_schema WHERE name IN ('users', 'sessions')").
-		Scan(&version, &tables); err != nil {
+	var version int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if version < 1 || version > len(migrations) || tables != 2 {
-		return errors.New("not a user database of this or an earlier version")
+	if version < 1 || version > len(migrations) {
+		return fmt.Errorf("%w: not of this or an earlier version", errUnusable)
+	}
+	want, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		return err
+	}
+	defer want.Close()
+	want.SetMaxOpenConns(1) // Each connection would get its own empty database.
+	for _, step := range migrations[:version] {
+		if _, err := want.Exec(step); err != nil {
+			return err
+		}
+	}
+	expected, err := structure(want)
+	if err != nil {
+		return err
+	}
+	if got, err := structure(db); err != nil {
+		return err
+	} else if got != expected {
+		return fmt.Errorf("%w: tables differ from version %d", errUnusable, version)
+	}
+	var broken int
+	if err := db.QueryRow("SELECT COUNT(*) FROM pragma_foreign_key_check").Scan(&broken); err != nil {
+		return err
+	}
+	if broken != 0 {
+		return fmt.Errorf("%w: %d records point to missing ones", errUnusable, broken)
 	}
 	return nil
+}
+
+// structure describes all tables, indexes and triggers.
+func structure(db *sql.DB) (all string, err error) {
+	err = db.QueryRow(`SELECT COALESCE(group_concat(line, char(10)), '') FROM (SELECT type || ' ' || name || ' ' || COALESCE(sql, '') AS line
+		FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name)`).Scan(&all)
+	return all, err
 }
 
 // Restore replaces the database with a backup. The server must be stopped. The replaced database
@@ -127,30 +213,44 @@ func Restore(path, backup string, now time.Time) (kept string, err error) {
 		return "", err
 	}
 	defer os.Remove(staged)
+	aside, move := path+damagedMark+now.UTC().Format(backupLayout), false
 	if _, err := os.Stat(path); err == nil {
 		err := release(path)
-		if errors.Is(err, ErrInUse) {
-			return "", err
-		}
 		if err == nil {
-			kept, err = Backup(path, filepath.Dir(backup), now)
+			kept, err = save(path, filepath.Dir(backup), now)
 		}
-		if err != nil { // Damaged, or from a newer version.
-			kept = path + ".damaged-" + now.UTC().Format(backupLayout)
-			if err := os.Rename(path, kept); err != nil {
-				return "", err
-			}
-		}
-		// Left-over journals belong to the replaced file and would damage the new one.
-		for _, suffix := range []string{"-wal", "-shm"} {
-			if err := os.Remove(path + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return "", err
-			}
+		// A full disk or a missing permission says nothing about the data. Only a database that cannot
+		// be used is moved aside without a checked copy.
+		if err != nil && !unusable(err) {
+			return "", fmt.Errorf("nothing was changed: %w", err)
+		} else if err != nil {
+			kept, move = aside, true
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
+	// A journal may hold saved data and would damage the new database, so it moves with its file.
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.Rename(path+suffix, aside+suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
+	if move {
+		if err := os.Rename(path, aside); err != nil {
+			return "", err
+		}
+	}
 	return kept, os.Rename(staged, path)
+}
+
+// unusable reports whether the file itself is at fault: damaged, or not of a known version.
+func unusable(err error) bool {
+	var failure *sqlite.Error
+	if errors.As(err, &failure) {
+		code := failure.Code() & 0xff
+		return code == sqlite3.SQLITE_CORRUPT || code == sqlite3.SQLITE_NOTADB
+	}
+	return errors.Is(err, errUnusable)
 }
 
 // stage copies the backup next to the database and removes its sessions.

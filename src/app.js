@@ -130,7 +130,7 @@ export function mountApp(document, data, provider = null, requested = null) {
     const headword = current.prompt.trim().replace(/^(the|an?)\s+/i, '');
     const url = english
       ? !/\s/.test(headword) && `https://www.oxfordlearnersdictionaries.com/search/english/?q=${encodeURIComponent(headword)}`
-      : (current.dictionaryUrl || `https://www.larousse.fr/dictionnaires/francais/${encodeURIComponent(current.prompt)}`);
+      : (/^https:\/\//.test(current.dictionaryUrl) ? current.dictionaryUrl : `https://www.larousse.fr/dictionnaires/francais/${encodeURIComponent(current.prompt)}`);
     dictionary.hidden = !url;
     if (url) dictionary.href = url;
     else dictionary.removeAttribute('href');

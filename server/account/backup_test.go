@@ -151,3 +151,151 @@ func TestRestoreAccessChecklist(t *testing.T) {
 		t.Fatalf("permissions were not reconciled: %s", after)
 	}
 }
+
+// journaled copies a database whose newest invitation is only in the journal, as after a crash.
+func journaled(t *testing.T) (path, backup string) {
+	t.Helper()
+	s := newSite(t)
+	folder := t.TempDir()
+	backup, err := Backup(s.path, filepath.Join(folder, "backups"), time.Now())
+	s.must(err)
+	s.must(s.store.Invite(ctx, "journal@example.org"))
+	path = filepath.Join(folder, "users.sqlite")
+	for _, suffix := range []string{"", "-wal"} {
+		raw, err := os.ReadFile(s.path + suffix)
+		s.must(err)
+		s.must(os.WriteFile(path+suffix, raw, 0o600))
+	}
+	return path, backup
+}
+
+func TestRestoreNeverDropsTheJournal(t *testing.T) {
+	path, backup := journaled(t)
+	before, _ := os.ReadFile(path + "-wal")
+	// The database cannot be written, but it is not damaged.
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := Restore(path, backup, time.Now()); err == nil {
+		t.Fatalf("restored although the current data could not be saved, kept %s", kept)
+	}
+	if after, _ := os.ReadFile(path + "-wal"); len(before) == 0 || string(after) != string(before) {
+		t.Error("the journal changed")
+	}
+	// SQLite can rebuild a damaged main file from this complete journal.
+	os.Chmod(path, 0o600)
+	os.Remove(path + "-shm") // It copied the read-only mode.
+	if err := os.WriteFile(path, []byte(strings.Repeat("broken ", 1000)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := Restore(path, backup, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(kept); !strings.Contains(string(raw), "journal@example.org") {
+		t.Error("the journal's data was not kept")
+	}
+	if err := VerifyBackup(path); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(path + "-wal"); err == nil {
+		t.Error("the old journal stayed beside the new database")
+	}
+}
+
+func TestJournalWithoutItsDatabaseIsMovedAside(t *testing.T) {
+	path, backup := journaled(t)
+	before, _ := os.ReadFile(path + "-wal")
+	os.Remove(path)
+	now := time.Now()
+	if _, err := Restore(path, backup, now); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile(path + damagedMark + now.UTC().Format(backupLayout) + "-wal"); len(before) == 0 || string(after) != string(before) {
+		t.Error("the journal was not kept")
+	}
+	if err := VerifyBackup(path); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestRestoreSavesJournaledData(t *testing.T) {
+	path, backup := journaled(t)
+	kept, err := Restore(path, backup, time.Now().Add(time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := os.ReadFile(kept); !strings.Contains(string(raw), "journal@example.org") {
+		t.Error("the replaced database lost its newest record")
+	}
+}
+
+func TestRestoreLeavesTheBackupFolderAlone(t *testing.T) {
+	path, backup := journaled(t)
+	folder := filepath.Dir(backup)
+	os.Chmod(folder, 0o755)
+	old := filepath.Join(folder, "users-20200101T000000.000Z.sqlite")
+	os.Rename(backup, old)
+	if _, err := Restore(path, old, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := os.Stat(folder); info.Mode().Perm() != 0o755 {
+		t.Error("the folder's mode changed")
+	}
+	if _, err := os.Stat(old); err != nil {
+		t.Error("the restored copy was deleted")
+	}
+}
+
+func TestAlteredBackupsAreRefused(t *testing.T) {
+	for name, change := range map[string]string{
+		"missing table": "DROP TABLE invitations",
+		"added trigger": "CREATE TRIGGER t AFTER INSERT ON users BEGIN DELETE FROM sessions; END",
+		"broken link":   "PRAGMA foreign_keys = 0; INSERT INTO identities (provider, subject, user_id, email, verified_at) VALUES ('google', 'x', 'nobody', 'x', 0)",
+	} {
+		_, backup := journaled(t)
+		if err := VerifyBackup(backup); err != nil {
+			t.Fatal(err)
+		}
+		db, err := openExisting(backup, "rw")
+		if err == nil {
+			_, err = db.Exec(change)
+			db.Close()
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if err := VerifyBackup(backup); !errors.Is(err, errUnusable) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestAllCopiesExpire(t *testing.T) {
+	path, _ := journaled(t)
+	folder, now := filepath.Join(filepath.Dir(path), "backups"), time.Now()
+	old, recent := now.Add(-backupLife).UTC().Format(backupLayout), now.Add(-time.Hour).UTC().Format(backupLayout)
+	gone := []string{path + damagedMark + old, path + damagedMark + old + "-wal", filepath.Join(folder, ".partial-1"), filepath.Join(filepath.Dir(path), ".restore-1")}
+	stay := []string{path + damagedMark + recent, filepath.Join(folder, ".partial-2"), path + damagedMark + "notes"}
+	for _, name := range append(gone, stay...) {
+		if err := os.WriteFile(name, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range gone[2:] {
+		os.Chtimes(name, now, now.Add(-unfinishedLife))
+	}
+	if _, err := Backup(path, folder, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range gone {
+		if _, err := os.Stat(name); err == nil {
+			t.Errorf("%s stayed", name)
+		}
+	}
+	for _, name := range stay {
+		if _, err := os.Stat(name); err != nil {
+			t.Errorf("%s was deleted", name)
+		}
+	}
+}

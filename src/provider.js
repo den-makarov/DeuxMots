@@ -29,6 +29,9 @@ export async function apiProvider(fetcher = globalThis.fetch) {
   const groups = [...catalog.groups, ...catalog.frenchGroups];
   return {
     data: { ...catalog, english: [], french: [] },
+    async signedIn() {
+      return (await request('/api/v1/me')).signedIn === true;
+    },
     async cards(groupId) {
       if (cache.has(groupId)) return cache.get(groupId);
       const result = await request(`/api/v1/groups/${encodeURIComponent(groupId)}/cards?release=${catalog.release}`);

@@ -7,6 +7,17 @@ try {
     const requested = new globalThis.URLSearchParams(globalThis.location.search).get('group');
     if (requested) globalThis.history.replaceState(null, '', globalThis.location.pathname);
     mountApp(document, provider.data, provider, requested);
+    if (provider.data.viewer === 'learner') {
+      // Signing out in another tab must also remove the private cards that are open here.
+      const check = async () => {
+        if (document.visibilityState !== 'visible') return;
+        try {
+          if (!await provider.signedIn()) globalThis.location.reload();
+        } catch { /* The server is unreachable. Keep practicing. */ }
+      };
+      document.addEventListener('visibilitychange', check);
+      globalThis.addEventListener('pageshow', event => { if (event.persisted) check(); });
+    }
   } else {
     const { dictionaries } = await import('./dictionaries.generated.js');
     mountApp(document, dictionaries);

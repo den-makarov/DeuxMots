@@ -62,7 +62,18 @@ type google struct {
 
 	mu       sync.Mutex
 	provider *oidc.Provider
+	attempt  *discovery
 }
+
+// discovery is one request for the provider's settings, shared by everyone who waits for it.
+type discovery struct {
+	done  chan struct{}
+	ended time.Time
+	err   error
+}
+
+// retryAfter keeps an unreachable provider from delaying every sign-in again.
+const retryAfter = 5 * time.Second
 
 func newGoogle(c Config, base *url.URL) *google {
 	issuer := c.Issuer
@@ -74,20 +85,42 @@ func newGoogle(c Config, base *url.URL) *google {
 			RedirectURL: base.JoinPath(callbackPath).String(), Scopes: []string{oidc.ScopeOpenID, "email", "profile"}}}
 }
 
-func (g *google) connect() (*oidc.Provider, oauth2.Config, error) {
+func (g *google) connect(ctx context.Context) (*oidc.Provider, oauth2.Config, error) {
 	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.provider == nil {
-		// The provider keeps this context for later key downloads, so it must not end with a request.
-		provider, err := oidc.NewProvider(oidc.ClientContext(context.Background(), g.client), g.issuer)
-		if err != nil {
-			return nil, oauth2.Config{}, err
+	if g.provider == nil && (g.attempt == nil || !g.attempt.ended.IsZero() && time.Since(g.attempt.ended) >= retryAfter) {
+		g.attempt = &discovery{done: make(chan struct{})}
+		go g.discover(g.attempt)
+	}
+	provider, current := g.provider, g.attempt
+	g.mu.Unlock()
+	if provider == nil {
+		select {
+		case <-ctx.Done():
+			return nil, oauth2.Config{}, ctx.Err()
+		case <-current.done:
 		}
-		g.provider = provider
+		if current.err != nil {
+			return nil, oauth2.Config{}, current.err
+		}
+		g.mu.Lock()
+		provider = g.provider
+		g.mu.Unlock()
 	}
 	config := g.config
-	config.Endpoint = g.provider.Endpoint()
-	return g.provider, config, nil
+	config.Endpoint = provider.Endpoint()
+	return provider, config, nil
+}
+
+func (g *google) discover(current *discovery) {
+	// The provider keeps this context for later key downloads, so it must not end with a request.
+	provider, err := oidc.NewProvider(oidc.ClientContext(context.Background(), g.client), g.issuer)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err == nil {
+		g.provider = provider
+	}
+	current.err, current.ended = err, time.Now()
+	close(current.done)
 }
 
 // attempt ties one sign-in to the browser that started it.
@@ -109,8 +142,8 @@ func decodeAttempt(raw string) (attempt, bool) {
 	return attempt{parts[0], parts[1], parts[2], parts[3]}, true
 }
 
-func (g *google) start(a attempt) (string, error) {
-	_, config, err := g.connect()
+func (g *google) start(ctx context.Context, a attempt) (string, error) {
+	_, config, err := g.connect(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -123,7 +156,7 @@ func (g *google) finish(ctx context.Context, a attempt, query url.Values) (Ident
 	if !same(query.Get("state"), a.state) {
 		return Identity{}, errors.New("state does not match")
 	}
-	provider, config, err := g.connect()
+	provider, config, err := g.connect(ctx)
 	if err != nil {
 		return Identity{}, err
 	}

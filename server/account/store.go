@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	_ "modernc.org/sqlite" // SQLite driver without C code.
 )
@@ -286,9 +287,11 @@ func newID() string {
 }
 
 func normalizeEmail(raw string) (string, error) {
+	// Some other letters become ASCII in lower case, so two different addresses could look the same.
+	ascii := !strings.ContainsFunc(raw, func(r rune) bool { return r > unicode.MaxASCII })
 	raw = strings.ToLower(strings.TrimSpace(raw))
 	parsed, err := mail.ParseAddress(raw)
-	if err != nil || parsed.Address != raw {
+	if err != nil || parsed.Address != raw || !ascii {
 		return "", fmt.Errorf("invalid email address %q", raw)
 	}
 	return raw, nil

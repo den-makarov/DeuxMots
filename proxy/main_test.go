@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -67,7 +68,7 @@ func (f *fakeAWS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.t.Error(err)
 		}
 		for _, change := range body.Changes {
-			if change.Type != "TXT" || !strings.HasPrefix(change.Name, "_acme-challenge.") {
+			if change.Type != "TXT" || strings.TrimSuffix(change.Name, ".") != "_acme-challenge."+domain {
 				f.refused = append(f.refused, change.Action+" "+change.Type+" "+change.Name)
 				w.WriteHeader(http.StatusForbidden)
 				return
@@ -81,8 +82,6 @@ func (f *fakeAWS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		fmt.Fprintf(w, "<ChangeResourceRecordSetsResponse%s>%s</ChangeResourceRecordSetsResponse>", space, info)
-	case r.Method == "GET" && strings.HasPrefix(path, "/2013-04-01/change/"):
-		fmt.Fprintf(w, "<GetChangeResponse%s>%s</GetChangeResponse>", space, info)
 	default:
 		f.refused = append(f.refused, r.Method+" "+path)
 		w.WriteHeader(http.StatusForbidden)
@@ -201,6 +200,21 @@ func TestCertificateThroughDNS(t *testing.T) {
 	if len(keys) != 1 {
 		t.Errorf("the certificate was not saved for the next start: %v", keys)
 	}
+}
+
+func TestCertificateRequestDoesNotEnd(t *testing.T) {
+	tries := 0
+	keepTrying(context.Background(), time.Millisecond, func() error {
+		if tries++; tries < 3 {
+			return errors.New("refused")
+		}
+		return nil
+	})
+	if tries != 3 {
+		t.Errorf("%d tries", tries)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	keepTrying(ctx, time.Hour, func() error { cancel(); return errors.New("stopping") }) // Must return at once.
 }
 
 func testConfig(upstream string) config {

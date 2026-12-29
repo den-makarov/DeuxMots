@@ -16,9 +16,10 @@ with local addresses. Look for an exception to its DNS rebind protection.
 
 ## 2. AWS key for certificates
 
-The proxy proves ownership of the domain with a temporary DNS record. Give it a key that can do nothing else.
+The proxy proves ownership of the domain with a temporary DNS record. Give it a key that can change only that
+record.
 In **IAM** create a user without console access, attach this policy and create an access key. Replace both
-`ZONEID` values.
+`ZONEID` values and `words.example.org`.
 
 ```json
 {
@@ -31,19 +32,12 @@ In **IAM** create a user without console access, attach this policy and create a
     },
     {
       "Effect": "Allow",
-      "Action": "route53:GetChange",
-      "Resource": "arn:aws:route53:::change/*"
-    },
-    {
-      "Effect": "Allow",
       "Action": "route53:ChangeResourceRecordSets",
       "Resource": "arn:aws:route53:::hostedzone/ZONEID",
       "Condition": {
         "ForAllValues:StringEquals": {
-          "route53:ChangeResourceRecordSetsRecordTypes": "TXT"
-        },
-        "ForAllValues:StringLike": {
-          "route53:ChangeResourceRecordSetsNormalizedRecordNames": "_acme-challenge.*"
+          "route53:ChangeResourceRecordSetsRecordTypes": "TXT",
+          "route53:ChangeResourceRecordSetsNormalizedRecordNames": "_acme-challenge.words.example.org"
         }
       }
     }
@@ -76,6 +70,8 @@ The settings start with the test service of Let's Encrypt. When the log says `ce
 successfully`, delete the `DEUXMOTS_ACME_CA` line, run the script again and wait for the same message.
 Certificates renew by themselves.
 
+If a new version of the proxy does not start, `setup.sh` returns the previous one. It keeps your settings.
+
 ## 4. Google sign-in
 
 Menu names can change. These follow Google's help pages for
@@ -107,7 +103,8 @@ DEUXMOTS_GOOGLE_CLIENT_SECRET=...
 ```
 
 Then deploy with `ACCOUNTS=on`. From that moment the old address with the port number stops working for
-other devices, and everyone uses the HTTPS address. Invite people on the server:
+other devices, and everyone uses the HTTPS address. Invite people on the server.
+Prefer Gmail addresses, because Google may not notice when another address gets a new owner:
 
 ```sh
 ~/deuxmots-api/deuxmots-server admin --db ~/.local/share/deuxmots/users.sqlite invite person@example.org

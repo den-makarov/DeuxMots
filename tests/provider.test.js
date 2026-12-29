@@ -77,3 +77,10 @@ test('explicit private LAN review groups retain their draft fields', async () =>
     { ...meta, groupId: 'review-a', cards: [card] }));
   assert.equal((await provider.cards('review-a'))[0].meaning, 'Test');
 });
+
+test('reports whether this browser is still signed in', async () => {
+  for (const signedIn of [true, false]) {
+    const provider = await apiProvider(async path => response(path === '/api/v1/me' ? { signedIn } : catalog));
+    assert.equal(await provider.signedIn(), signedIn);
+  }
+});

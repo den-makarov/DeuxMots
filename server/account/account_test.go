@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -456,5 +458,114 @@ func TestSignInReturnsOnlyToKnownGroups(t *testing.T) {
 		if last != want {
 			t.Errorf("%q returned to %q", given, last)
 		}
+	}
+}
+
+func TestOtherSitesCannotUseUpTheLimit(t *testing.T) {
+	s := newSite(t, alice)
+	s.must(s.store.Invite(ctx, "alice@example.org"))
+	b := s.browser()
+	for range 25 {
+		for _, path := range []string{"/auth/google/start", callbackPath} {
+			r, err := http.NewRequest("GET", s.url+path, nil)
+			s.must(err)
+			r.Header.Set("Sec-Fetch-Dest", "image")
+			if status, _ := b.do(r, nil); status != http.StatusBadRequest {
+				t.Fatalf("embedded %s returned %d", path, status)
+			}
+		}
+		if status, _ := b.get(callbackPath + "?state=x&code=y"); status != http.StatusBadRequest {
+			t.Fatalf("an answer without an attempt returned %d", status)
+		}
+	}
+	b.client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	for range 12 {
+		b.get("/auth/google/start")
+		if status, _ := b.get(callbackPath + "?state=x&code=y"); status != http.StatusBadRequest {
+			t.Fatalf("a wrong answer returned %d", status)
+		}
+	}
+	if b.signIn(alice); !b.signedIn() {
+		t.Error("the person cannot sign in")
+	}
+}
+
+func TestLimitCoversNetworksAndMemory(t *testing.T) {
+	h := &limiter{max: 2, window: time.Hour, now: time.Now}
+	if !h.allow("2001:db8::1") || !h.allow("2001:db8::2") || h.allow("2001:db8::3") {
+		t.Error("addresses of one IPv6 network are counted apart")
+	}
+	if !h.allow("2001:db8:0:1::1") || !h.allow("::ffff:192.0.2.1") || !h.allow("::ffff:192.0.2.2") || !h.allow("::ffff:192.0.2.3") {
+		t.Error("different networks are counted together")
+	}
+	for i := range limiterSize + 10 {
+		h.allow(fmt.Sprint("client-", i))
+	}
+	if len(h.count) > limiterSize {
+		t.Errorf("%d clients in memory", len(h.count))
+	}
+}
+
+func TestWaitingForTheProviderIsShared(t *testing.T) {
+	release, requests := make(chan struct{}), atomic.Int32{}
+	silent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		<-release
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer silent.Close()
+	g := newGoogle(Config{Issuer: silent.URL}, &url.URL{Scheme: "http", Host: "localhost"})
+	short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	if _, _, err := g.connect(short); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a visitor who left still waits: %v", err)
+	}
+	results := make(chan error, 5)
+	for range cap(results) {
+		go func() { _, _, err := g.connect(ctx); results <- err }()
+	}
+	close(release)
+	for range cap(results) {
+		if err := <-results; err == nil {
+			t.Error("connected to a broken provider")
+		}
+	}
+	if n := requests.Load(); n != 1 {
+		t.Errorf("%d requests to the provider", n)
+	}
+	g.mu.Lock()
+	g.attempt.ended = time.Now().Add(-retryAfter)
+	g.mu.Unlock()
+	g.connect(ctx)
+	if n := requests.Load(); n != 2 {
+		t.Errorf("no new try after the pause: %d requests", n)
+	}
+}
+
+func TestDeletedAddressLeavesTheFiles(t *testing.T) {
+	s := newSite(t, alice)
+	s.must(s.store.Invite(ctx, "alice@example.org"))
+	s.browser().signIn(alice)
+	other, err := Open(s.path) // The administrator's command runs beside the server.
+	s.must(err)
+	defer other.Close()
+	var id string
+	s.must(other.db.QueryRow("SELECT id FROM users").Scan(&id))
+	s.must(other.DeleteUser(ctx, id))
+	for _, suffix := range []string{"", "-wal"} {
+		raw, err := os.ReadFile(s.path + suffix)
+		s.must(err)
+		if bytes.Contains(raw, []byte("alice@example.org")) {
+			t.Errorf("the address is still in users.sqlite%s", suffix)
+		}
+	}
+}
+
+func TestLookalikeAddressIsRefused(t *testing.T) {
+	kate := fakegoogle.Person{Subject: "k", Email: "\u212aate@example.org", Verified: true, Name: "K"}
+	s := newSite(t, kate)
+	s.must(s.store.Invite(ctx, "kate@example.org"))
+	if status, _ := s.browser().signIn(kate); status != http.StatusForbidden {
+		t.Errorf("a different address used the invitation: %d", status)
 	}
 }
