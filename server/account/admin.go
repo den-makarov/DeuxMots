@@ -159,7 +159,7 @@ func (s *Store) setActive(ctx context.Context, who string, active bool, action s
 // DeleteUser removes the user with all personal data, including the invitation. It accepts only an
 // ID, so a mistyped address cannot delete someone.
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
-	return s.change(ctx, func(tx *sql.Tx) error {
+	err := s.change(ctx, func(tx *sql.Tx) error {
 		result, err := tx.Exec("DELETE FROM users WHERE id = ?", id)
 		if err != nil {
 			return err
@@ -171,6 +171,15 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 		}
 		return s.audit(tx, admin, "delete-user", id)
 	})
+	if err != nil {
+		return err
+	}
+	// Without this step the old text stays in the database files until the server stops.
+	var busy, pages, moved int
+	if err := s.db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &pages, &moved); err != nil || busy != 0 {
+		return errors.Join(errors.New("the user is deleted, but traces stay in the database files until the server restarts"), err)
+	}
+	return nil
 }
 
 func findUser(tx *sql.Tx, who string) (string, error) {

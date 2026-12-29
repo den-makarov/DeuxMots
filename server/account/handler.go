@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strings"
@@ -75,12 +76,16 @@ func (h *Handler) User(w http.ResponseWriter, r *http.Request) (*User, error) {
 }
 
 func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
+	if embedded(r) {
+		h.message(w, http.StatusBadRequest, "Open this page directly to sign in.")
+		return
+	}
 	if !h.limit.allow(client(r)) {
 		h.message(w, http.StatusTooManyRequests, "Too many sign-in attempts. Wait a few minutes and try again.")
 		return
 	}
 	attempt := newAttempt(h.group(r.URL.Query().Get("group")))
-	target, err := h.google.start(attempt)
+	target, err := h.google.start(r.Context(), attempt)
 	if err != nil {
 		slog.Error("sign-in provider", "error", err)
 		h.message(w, http.StatusServiceUnavailable, "Google sign-in is temporarily unavailable. Try again later.")
@@ -92,8 +97,8 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
-	if !h.limit.allow(client(r)) {
-		h.message(w, http.StatusTooManyRequests, "Too many sign-in attempts. Wait a few minutes and try again.")
+	if embedded(r) {
+		h.message(w, http.StatusBadRequest, "Open this page directly to sign in.")
 		return
 	}
 	cookie, err := r.Cookie(h.name("attempt"))
@@ -102,8 +107,13 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		attempt, ok = decodeAttempt(cookie.Value)
 	}
-	if !ok || r.URL.Query().Get("error") != "" {
+	if !ok || r.URL.Query().Get("error") != "" || !same(r.URL.Query().Get("state"), attempt.state) {
 		h.message(w, http.StatusBadRequest, "Sign-in was not completed. Please try again.")
+		return
+	}
+	// Only answers to an attempt from this browser count, so other sites cannot use up the limit.
+	if !h.limit.allow(client(r)) {
+		h.message(w, http.StatusTooManyRequests, "Too many sign-in attempts. Wait a few minutes and try again.")
 		return
 	}
 	who, err := h.google.finish(r.Context(), attempt, r.URL.Query())
@@ -246,6 +256,12 @@ func (h *Handler) setCookie(w http.ResponseWriter, short, value string, life tim
 		HttpOnly: true, Secure: h.secure, SameSite: http.SameSiteLaxMode})
 }
 
+// embedded reports whether another page loads this address, for example as an image.
+func embedded(r *http.Request) bool {
+	kind := r.Header.Get("Sec-Fetch-Dest")
+	return kind != "" && kind != "document"
+}
+
 // client returns the caller's address. Only a proxy on this computer may state it for someone else.
 func client(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -270,10 +286,21 @@ type limiter struct {
 	count map[string]int
 }
 
-func (l *limiter) allow(key string) bool {
+// limiterSize bounds the memory for one window. Starting again when it is full keeps sign-in
+// available; Google still checks every sign-in.
+const limiterSize = 10000
+
+func (l *limiter) allow(address string) bool {
+	key := address
+	// One IPv6 customer usually has a whole /64 network.
+	if ip, err := netip.ParseAddr(address); err == nil && ip.Unmap().Is6() {
+		network, _ := ip.WithZone("").Prefix(64)
+		key = network.String()
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if now := l.now(); l.count == nil || now.Sub(l.since) >= l.window {
+	now := l.now()
+	if _, seen := l.count[key]; l.count == nil || now.Sub(l.since) >= l.window || !seen && len(l.count) >= limiterSize {
 		l.since, l.count = now, map[string]int{}
 	}
 	l.count[key]++

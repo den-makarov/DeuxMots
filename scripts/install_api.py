@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -61,6 +62,12 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 """}
+# An update keeps the previous application and a record of what to return until it is complete.
+PREVIOUS = '.deuxmots-previous'
+RECORD = '.deuxmots-update.json'
+COMPLETE = b'complete'
+STAGE = '.deuxmots-stage-'
+STOP_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 
 
 def systemctl(*args, check=True):
@@ -173,28 +180,125 @@ def clean_legacy(home, legacy):
             archive.unlink()
 
 
-def return_data(server, admin, database, saved, before):
-    """Undo a database upgrade that the previous program could not read. Never raise, so that the
-    previous program starts again in any case."""
+def write_file(path, content):
+    """Replace a file in one step, so that a full disk or a stop never leaves half of it."""
+    if path.exists() and path.read_bytes() == content:
+        return
+    temporary = path.with_name(f'.{path.name}.new')
+    try:
+        temporary.write_bytes(content)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def report(text):
+    try:
+        print(text, file=sys.stderr, flush=True)
+    except OSError:
+        pass  # The connection to the publishing computer is gone. Recovery matters more.
+
+
+def attempt(step, *args, **options):
+    """Run one recovery step. A failure is reported and does not prevent the next steps."""
+    try:
+        step(*args, **options)
+        return True
+    except (OSError, ValueError, subprocess.SubprocessError, sqlite3.Error) as error:
+        report(f'Recovery step failed: {error}')
+        return False
+
+
+def return_data(servers, database, saved, before):
+    """Undo a database upgrade that the previous program could not read."""
     try:
         if schema(database) == before:
             return
     except sqlite3.Error:
         pass
-    if subprocess.run([str(server), *admin, 'restore', saved], check=False).returncode:
-        print(f'The user data could not be returned. Restore {saved} by hand.', file=sys.stderr)
+    for server in servers:
+        try:
+            result = subprocess.run([str(server), 'admin', '--db', str(database), 'restore', saved], check=False,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        except OSError as error:
+            report(error)
+            continue
+        if result.returncode == 0:
+            return
+        report(result.stdout.strip())
+    report(f'The user data could not be returned. Restore {saved} by hand.')
 
 
 def restore_timer(units, had_timer):
     if had_timer:
         for name, path in units.items():
-            path.write_bytes(BACKUP_UNITS[name])
-        systemctl('daemon-reload')
+            write_file(path, BACKUP_UNITS[name])
+        systemctl('daemon-reload', check=False)
         systemctl('enable', '--now', BACKUP_TIMER, check=False)
-    elif units[BACKUP_TIMER].exists():
+    elif any(path.exists() for path in units.values()):
         systemctl('disable', '--now', BACKUP_TIMER, check=False)
         for path in units.values():
             path.unlink(missing_ok=True)
+
+
+def roll_back(home, discard):
+    """Return the installation described in the update record. It can be repeated after any stop."""
+    record = home / RECORD
+    state = json.loads(record.read_bytes())
+    target, backup = home / 'deuxmots-api', home / PREVIOUS
+    unit = home / '.config/systemd/user' / SERVICE
+    previous = state['unit']
+    attempt(systemctl, 'stop', SERVICE, check=False)
+    # The program and its service file come first. Everything after them may fail.
+    if target.exists() and (backup.exists() or not state['installed']):
+        target.rename(discard)
+    if backup.exists():
+        backup.rename(target)
+    if previous is None:
+        attempt(systemctl, 'disable', SERVICE, check=False)
+        unit.unlink(missing_ok=True)
+    else:
+        write_file(unit, previous.encode())
+    if state['saved']:
+        servers = [folder / 'deuxmots-server' for folder in (discard, target)]
+        attempt(return_data, [s for s in servers if s.exists()], home / DATABASE, state['saved'], state['schema'])
+    attempt(restore_timer, {name: unit.parent / name for name in BACKUP_UNITS}, state['timer'])
+    attempt(systemctl, 'daemon-reload')
+    if previous is not None and not attempt(systemctl, 'start', SERVICE):
+        report(f'The previous version is back but did not start. Run: systemctl --user daemon-reload && systemctl --user start {SERVICE}')
+    record.unlink()
+
+
+def finish_update(home, discard):
+    if (home / PREVIOUS).exists():
+        (home / PREVIOUS).rename(discard)  # Deleted with the temporary folder.
+    (home / RECORD).unlink()
+
+
+def is_running():
+    try:
+        systemctl('is-active', '--quiet', SERVICE)
+        return True
+    except subprocess.CalledProcessError:
+        return False
+
+
+def finish_interrupted_update(home):
+    """Undo an update that was killed or lost power before it was complete."""
+    for folder in home.glob(STAGE + '*'):  # The lock proves that no other update uses them.
+        if folder.is_dir() and not folder.is_symlink():
+            shutil.rmtree(folder)
+    if (home / RECORD).exists():
+        with tempfile.TemporaryDirectory(dir=home, prefix=STAGE) as tmp:
+            # People may have used a new version that started, so going back could hide their changes.
+            if (home / RECORD).read_bytes() == COMPLETE or \
+                    (home / 'deuxmots-api').exists() and (home / PREVIOUS).exists() and is_running():
+                finish_update(home, Path(tmp) / 'previous')
+            else:
+                report('The last update was interrupted. Returning the version before it.')
+                roll_back(home, Path(tmp) / 'discard')
+    elif os.path.lexists(home / PREVIOUS):
+        raise ValueError(f'Unexpected ~/{PREVIOUS}. Compare it with ~/deuxmots-api and move it away.')
 
 
 def install(home, package, requested_port=None, accounts=None):
@@ -204,6 +308,7 @@ def install(home, package, requested_port=None, accounts=None):
     legacy = json.loads(package.read('legacy.json'))
     if unit.is_symlink() or target.is_symlink():
         raise ValueError('Refusing to replace a symbolic link')
+    finish_interrupted_update(home)
     previous = unit.read_bytes() if unit.exists() else None
     port, had_accounts = service_config(previous, legacy)
     accounts = had_accounts if accounts is None else accounts
@@ -221,7 +326,7 @@ def install(home, package, requested_port=None, accounts=None):
     had_timer = units[BACKUP_TIMER].exists()
     if target.exists() and inventory(target) != json.loads((target / '.installed.json').read_bytes()):
         raise ValueError('Existing installation has local changes. Kept it intact.')
-    with tempfile.TemporaryDirectory(dir=home, prefix='.deuxmots-stage-') as tmp:
+    with tempfile.TemporaryDirectory(dir=home, prefix=STAGE) as tmp:
         for entry in package.namelist():
             if entry.startswith('app/'):
                 package.extract(entry, tmp)
@@ -240,64 +345,55 @@ def install(home, package, requested_port=None, accounts=None):
             if collection(target, current) != collection(stage, release):
                 raise ValueError('Collection changes require separate installation')
         (stage / '.installed.json').write_text(json.dumps(files))
-        backup = home / '.deuxmots-previous'
-        if backup.exists() or backup.is_symlink():
-            raise ValueError('Previous recovery directory still exists')
-        admin = ['admin', '--db', str(database)]
-        saved = before = None
-        if previous:
-            systemctl('stop', SERVICE)
+        backup, record = home / PREVIOUS, home / RECORD
+        state = {'unit': None if previous is None else previous.decode(), 'installed': target.exists(), 'timer': had_timer,
+                 'saved': None, 'schema': None}
+        write_file(record, json.dumps(state).encode())
         try:
+            if previous:
+                systemctl('stop', SERVICE)
             if database.exists():
                 # The database is unchanged since this copy if the update fails.
-                output = subprocess.run([str(server), *admin, 'backup', str(home / BACKUPS)],
+                output = subprocess.run([str(server), 'admin', '--db', str(database), 'backup', str(home / BACKUPS)],
                                         check=True, stdout=subprocess.PIPE, text=True).stdout
-                saved = output.strip().removeprefix('Saved ')
-                before = schema(database)
+                state.update(saved=output.strip().removeprefix('Saved '), schema=schema(database))
+                write_file(record, json.dumps(state).encode())
             if target.exists():
                 target.rename(backup)
             stage.rename(target)
-            unit.write_bytes(new_unit)
+            write_file(unit, new_unit)
             systemctl('daemon-reload')
             systemctl('enable', '--now', SERVICE)
             ready(release, port)
             if accounts:
                 check_guest_access(port)
                 for name, path in units.items():
-                    path.write_bytes(BACKUP_UNITS[name])
+                    write_file(path, BACKUP_UNITS[name])
                 systemctl('daemon-reload')
                 systemctl('enable', '--now', BACKUP_TIMER)
-            elif had_timer:
-                systemctl('disable', '--now', BACKUP_TIMER)
-                for path in units.values():
-                    path.unlink(missing_ok=True)
-                systemctl('daemon-reload')
+            # Without accounts an existing timer stays, because it also deletes old personal data.
+            write_file(record, COMPLETE)
         except BaseException:
-            if not stage.exists():
-                systemctl('stop', SERVICE, check=False)
-                target.rename(stage)
-            if before is not None:
-                return_data(server, admin, database, saved, before)
-            restore_timer(units, had_timer)
-            if backup.exists():
-                backup.rename(target)
-            if previous:
-                unit.write_bytes(previous)
-                systemctl('daemon-reload')
-                systemctl('start', SERVICE)
-            else:
-                systemctl('disable', SERVICE, check=False)
-                unit.unlink(missing_ok=True)
-                systemctl('daemon-reload')
+            handlers = {name: signal.signal(name, signal.SIG_IGN) for name in STOP_SIGNALS}
+            try:
+                roll_back(home, Path(tmp) / 'discard')
+            finally:
+                for name, handler in handlers.items():
+                    signal.signal(name, handler)
             raise
-        if backup.exists():
-            shutil.rmtree(backup)
+        finish_update(home, Path(tmp) / 'previous')
         clean_legacy(home, legacy)
         print(f'DeuxMots {release[:8]} ready on HTTP port {port}' + (' with accounts, for the HTTPS proxy only' if accounts else ''))
 
 
+def stopped(number, _):
+    raise RuntimeError(f'stopped by {signal.Signals(number).name}')
+
+
 if __name__ == '__main__':
     os.umask(0o077)
+    for name in STOP_SIGNALS:
+        signal.signal(name, stopped)
     home = Path.home()
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int)

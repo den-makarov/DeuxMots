@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const recording = "OggS synthetic"
@@ -172,6 +173,31 @@ func TestDamagedReleasesAreRefused(t *testing.T) {
 		if _, err := NewStore(root).Release(target); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
+	}
+}
+
+func TestDamagedReleaseIsCheckedOnceInAWhile(t *testing.T) {
+	root, a := t.TempDir(), id("a")
+	publish(t, root, a, "test")
+	style := filepath.Join(root, a, "static/style.css")
+	good, err := os.ReadFile(style)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, style, "changed")
+	store := NewStore(root)
+	if _, err := store.Release(a); err == nil {
+		t.Fatal("a damaged release was accepted")
+	}
+	write(t, style, string(good))
+	if _, err := store.Release(a); err == nil {
+		t.Error("the release was read again at once")
+	}
+	last := store.failed[a]
+	last.until = time.Now()
+	store.failed[a] = last
+	if _, err := store.Release(a); err != nil {
+		t.Errorf("a repaired release is refused: %v", err)
 	}
 }
 

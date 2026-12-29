@@ -82,12 +82,33 @@ func certificates(ctx context.Context, c config) (*tls.Config, error) {
 		DNS01Solver: &certmagic.DNS01Solver{DNSManager: certmagic.DNSManager{
 			DNSProvider: &route53.Provider{HostedZoneID: c.zone}, Resolvers: c.resolvers}},
 	})}
-	if err := manager.ManageAsync(ctx, []string{c.domain}); err != nil {
-		return nil, err
-	}
+	go keepTrying(ctx, time.Hour, func() error {
+		// This does nothing if a certificate is stored. Otherwise it retries with growing pauses, but
+		// some errors end it.
+		if err := manager.ObtainCertAsync(ctx, c.domain); err != nil {
+			return err
+		}
+		return manager.ManageAsync(ctx, []string{c.domain}) // Load it and renew it from now on.
+	})
 	settings := manager.TLSConfig()
 	settings.NextProtos = []string{"h2", "http/1.1"}
 	return settings, nil
+}
+
+// keepTrying repeats a step until it succeeds. An hour between tries respects the limits of Let's Encrypt.
+func keepTrying(ctx context.Context, pause time.Duration, step func() error) {
+	for {
+		err := step()
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		slog.Error("no certificate yet", "error", err, "next try in", pause.String())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(pause):
+		}
+	}
 }
 
 // proxy passes requests for the domain to the server. It replaces any client address that the

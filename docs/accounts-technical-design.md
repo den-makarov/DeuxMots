@@ -119,7 +119,7 @@ The server decides access for each request. The interface only reflects that dec
 | Card details and media | Only for demonstration cards | Yes |
 | Complete dictionary file for static hosting | Never served | Never served |
 | Credits file | Only sources used by demonstration cards | Full |
-| Older releases | Same rules as the current release | Same rules |
+| Older releases | Same rules as the current release. A card that was in a demonstration group of an older release stays open there | Same rules |
 
 Demonstration groups are listed in a small configuration file, one per language, level and type. The server checks at startup that each entry exists. A missing entry leaves that branch fully locked and logs an error. Two groups for one branch stop the server. Group IDs depend on titles, so check the list after renaming a group.
 
@@ -193,7 +193,7 @@ Google's [Testing status](https://support.google.com/cloud/answer/15549945) allo
 
 Migrations must work with the previous application version where possible, so rollback does not lose new activity. Take a daily backup, keep 30 and store a copy on another computer. Backups contain personal data, so restrict access to them. Test restoration before inviting anyone.
 
-Deleting an account removes its profile, groups, activity and sign-in links at once. Copies in backups expire within 30 days. The deletion log keeps only the random user ID.
+Deleting an account removes its profile, groups, activity and sign-in links at once. If the database is busy, the command says that traces stay in its files until the server restarts. Copies in backups expire within 30 days. The deletion log keeps only the random user ID.
 
 ## Delivery order
 
@@ -212,6 +212,12 @@ Each stage is a separate pull request with tests.
 | 9 | Full acceptance checklist on old-lenovo | 4.9 |
 
 Stage 3 must be complete before the account-enabled server is reachable by other people.
+
+Before the server is reachable from the internet in v0.5, also:
+
+- Limit connections in the HTTPS proxy and memory for both services.
+- Run the application as its own user. It now runs as a person who can use `sudo` and whose folder contains the proxy's setup script.
+- Check Go libraries for new vulnerabilities on a schedule, not only when code changes.
 
 ## Testing
 

@@ -281,9 +281,9 @@ systemctl --user daemon-reload
 systemctl --user enable --now deuxmots-api
 ```
 
-Check the catalog and practice before deleting `~/deuxmots-api.failed`. The current application
-holds no personal data. The [v0.4 design](accounts-technical-design.md#updates-backup-and-recovery)
-adds separate backups for it.
+Check the catalog and practice before deleting `~/deuxmots-api.failed`. The application folder holds no
+personal data. With accounts on, an older application may refuse a database that a newer one upgraded. Then
+also [restore the user backup](#restore-accounts-and-reconcile-access) made before that update.
 
 ## Accounts on the server (in development)
 
@@ -309,7 +309,12 @@ make deploy-enriched TARGET=user@server PORT=8000 ACCOUNTS=on
 The updater checks the settings before it stops anything. It saves a copy of the user database, starts
 the new version and checks that a guest is refused a locked group. If anything fails, it returns the
 previous application, and the saved data if the new version had upgraded the database.
-`ACCOUNTS=off` opens the full collection to everyone on the network again and keeps the user data.
+`ACCOUNTS=off` opens the full collection to everyone who can reach the server, also through the HTTPS
+proxy. It keeps the user data and the daily backup, which deletes old copies.
+
+If the server loses power or the update is killed, run the same deploy command again. It first returns the
+previous version, or keeps the new one if it is already running. Until then `~/.deuxmots-previous` holds the
+previous application and `~/.deuxmots-update.json` the record needed to return it. Do not delete them.
 
 A systemd timer saves a checked copy every day. Keep the newest one on another computer as well. This
 saves it as `data/local/backups/users-latest.sqlite`, replacing the previous copy:
@@ -317,6 +322,9 @@ saves it as `data/local/backups/users-latest.sqlite`, replacing the previous cop
 ```sh
 make fetch-user-backup TARGET=user@server
 ```
+
+This copy does not expire by itself. Fetch a new one or delete it at least every 30 days, so it does not keep
+the data of deleted people.
 
 ### Restore accounts and reconcile access
 
@@ -329,7 +337,8 @@ invitation permissions to their state at backup time.
    `list-users` output before replacement. Keep addresses and IDs out of Git,
    tickets and shared logs. Set `copy` to the chosen backup path.
 2. Verify the copy, stop the service and restore. Stop on any error. The
-   restore command retains the replaced database and prints its location.
+   restore command retains the replaced database for 30 days and prints its location.
+   If it cannot save the current data, for example on a full disk, it changes nothing.
 
 ```sh
 account_admin() {

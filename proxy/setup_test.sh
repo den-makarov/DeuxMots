@@ -23,6 +23,16 @@ systemctl is-enabled --quiet deuxmots-proxy
 sleep 7 # Longer than a restart, to notice a program that stops because it has no certificate yet.
 [ "$(systemctl show -p NRestarts --value deuxmots-proxy)" = 0 ]
 systemctl is-active deuxmots-proxy
+# A new version that passes the check but does not start must not replace the working one.
+bad=$(mktemp -d)
+cp "$folder"/* "$bad/"
+printf '#!/bin/sh\n[ "${1:-}" = -check ]\n' >"$bad/deuxmots-proxy"
+if sudo sh "$bad/setup.sh"; then echo "Accepted a broken version" >&2; exit 1; fi
+sleep 3
+systemctl is-active deuxmots-proxy
+cmp "$folder/deuxmots-proxy" /usr/local/lib/deuxmots-proxy/deuxmots-proxy
+curl -s -o /dev/null -H 'Host: words.example.org' http://127.0.0.1/account
+
 user=$(ps -o user= -p "$(systemctl show -p MainPID --value deuxmots-proxy)")
 [ "$user" != root ]
 if sudo journalctl -u deuxmots-proxy --no-pager | grep -F 'a+b/*c'; then echo "The log shows a secret" >&2; exit 1; fi
