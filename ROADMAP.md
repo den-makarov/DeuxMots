@@ -81,14 +81,19 @@ the next release and record evidence privately for any sensitive checks.
   on the target using disposable accounts. Confirm a disabled user, deleted
   user and revoked invitation remain denied after reconciliation. Check that
   an approved user can sign in again. Reconciliation is manual.
-- [ ] **L-01 and L-02 · CI.** Obtain independent review of the action pins,
-  weekly Dependabot configuration and npm audit gate. Verify all jobs on the
-  exact pushed revision and confirm Dependabot recognizes the configuration
-  on the default branch.
-- [ ] **I-01 · GitHub protections.** Secret scanning and push protection were
-  enabled on 2026-12-29. Enable CodeQL default setup for supported languages
-  and workflows, verify the first completed analysis and triage its results.
-  Recheck protections and review whether to enable Dependabot security updates.
+- [x] **L-01 and L-02 · CI.** [Independent review](https://github.com/den-makarov/DeuxMots/pull/17)
+  covered pinned Actions, weekly updates and the npm audit gate.
+  [CI](https://github.com/den-makarov/DeuxMots/actions/runs/52457023548) and
+  [Dependabot's GitHub Actions update check](https://github.com/den-makarov/DeuxMots/actions/runs/52457033602)
+  passed on `main` at `cb11c82`.
+- [x] **I-01 · GitHub protections.** On 2026-12-29, enabled Dependabot alerts
+  and security updates, confirmed secret scanning and push protection, and
+  enabled CodeQL default setup with weekly scans. The
+  [first scan](https://github.com/den-makarov/DeuxMots/actions/runs/52470188477)
+  completed on `main` at `cb11c82` for Actions, Go, JavaScript/TypeScript and Python.
+- [ ] **I-01 · Alert review.** Before the next release, the maintainer should
+  review the [code scanning alerts](https://github.com/den-makarov/DeuxMots/security/code-scanning)
+  privately, record each disposition and verify any fixes with a fresh scan.
 - [ ] Complete independent [security review](SECURITY.md) of the deployment,
   recovery evidence and remaining findings before opening internet access.
 
