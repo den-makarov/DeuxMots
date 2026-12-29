@@ -1,5 +1,6 @@
 """Linux entry point for the self-contained DeuxMots API updater."""
 import argparse
+from contextlib import contextmanager
 import fcntl
 import hashlib
 import json
@@ -186,8 +187,16 @@ def write_file(path, content):
         return
     temporary = path.with_name(f'.{path.name}.new')
     try:
-        temporary.write_bytes(content)
+        with temporary.open('wb') as output:
+            output.write(content)
+            output.flush()
+            os.fsync(output.fileno())  # Otherwise a power loss can leave an empty file under the new name.
         temporary.replace(path)
+        folder = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(folder)
+        finally:
+            os.close(folder)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -223,9 +232,9 @@ def return_data(servers, database, saved, before):
         except OSError as error:
             report(error)
             continue
+        report(result.stdout.strip())  # On success it names the copy of the replaced data.
         if result.returncode == 0:
             return
-        report(result.stdout.strip())
     report(f'The user data could not be returned. Restore {saved} by hand.')
 
 
@@ -248,17 +257,20 @@ def roll_back(home, discard):
     target, backup = home / 'deuxmots-api', home / PREVIOUS
     unit = home / '.config/systemd/user' / SERVICE
     previous = state['unit']
+    # If this is interrupted too, the next update must not keep the version that failed.
+    attempt(write_file, record, json.dumps({**state, 'failed': True}).encode())
     attempt(systemctl, 'stop', SERVICE, check=False)
     # The program and its service file come first. Everything after them may fail.
     if target.exists() and (backup.exists() or not state['installed']):
         target.rename(discard)
     if backup.exists():
         backup.rename(target)
+    unit_returned = True
     if previous is None:
         attempt(systemctl, 'disable', SERVICE, check=False)
         unit.unlink(missing_ok=True)
     else:
-        write_file(unit, previous.encode())
+        unit_returned = attempt(write_file, unit, previous.encode())
     if state['saved']:
         servers = [folder / 'deuxmots-server' for folder in (discard, target)]
         attempt(return_data, [s for s in servers if s.exists()], home / DATABASE, state['saved'], state['schema'])
@@ -266,7 +278,21 @@ def roll_back(home, discard):
     attempt(systemctl, 'daemon-reload')
     if previous is not None and not attempt(systemctl, 'start', SERVICE):
         report(f'The previous version is back but did not start. Run: systemctl --user daemon-reload && systemctl --user start {SERVICE}')
-    record.unlink()
+    if unit_returned:
+        record.unlink()
+    else:
+        report('The service file could not be returned. Free some disk space and run the same update again.')
+
+
+@contextmanager
+def undisturbed():
+    """Finish a short critical step even if somebody asks this program to stop."""
+    handlers = {name: signal.signal(name, signal.SIG_IGN) for name in STOP_SIGNALS}
+    try:
+        yield
+    finally:
+        for name, handler in handlers.items():
+            signal.signal(name, handler)
 
 
 def finish_update(home, discard):
@@ -275,30 +301,45 @@ def finish_update(home, discard):
     (home / RECORD).unlink()
 
 
-def is_running():
-    try:
-        systemctl('is-active', '--quiet', SERVICE)
-        return True
-    except subprocess.CalledProcessError:
-        return False
+def start_installed(home):
+    if (home / '.config/systemd/user' / SERVICE).exists():
+        attempt(systemctl, 'daemon-reload')
+        attempt(systemctl, 'start', SERVICE)
 
 
 def finish_interrupted_update(home):
-    """Undo an update that was killed or lost power before it was complete."""
+    """Clean up after an update that was killed or lost power before it was complete."""
     for folder in home.glob(STAGE + '*'):  # The lock proves that no other update uses them.
         if folder.is_dir() and not folder.is_symlink():
             shutil.rmtree(folder)
-    if (home / RECORD).exists():
-        with tempfile.TemporaryDirectory(dir=home, prefix=STAGE) as tmp:
-            # People may have used a new version that started, so going back could hide their changes.
-            if (home / RECORD).read_bytes() == COMPLETE or \
-                    (home / 'deuxmots-api').exists() and (home / PREVIOUS).exists() and is_running():
-                finish_update(home, Path(tmp) / 'previous')
-            else:
-                report('The last update was interrupted. Returning the version before it.')
-                roll_back(home, Path(tmp) / 'discard')
-    elif os.path.lexists(home / PREVIOUS):
-        raise ValueError(f'Unexpected ~/{PREVIOUS}. Compare it with ~/deuxmots-api and move it away.')
+    target, backup, record = home / 'deuxmots-api', home / PREVIOUS, home / RECORD
+    if not record.exists():
+        if os.path.lexists(backup):
+            raise ValueError(f'Unexpected ~/{PREVIOUS}. Compare it with ~/deuxmots-api and move it away.')
+        return
+    try:
+        state = json.loads(record.read_bytes())
+    except ValueError:
+        state = {}  # Complete, or damaged by a power loss.
+    replaced = target.exists() and (backup.exists() or not state.get('installed', True))
+    with tempfile.TemporaryDirectory(dir=home, prefix=STAGE) as tmp:
+        if record.read_bytes() == COMPLETE:
+            finish_update(home, Path(tmp) / 'previous')
+        elif replaced and not state.get('failed'):
+            # The new version may have run since a restart. Going back could turn accounts off or hide
+            # what people saved, so keep it. The update that follows checks its own version.
+            report('The last update was interrupted after it installed the new version. Keeping that version.')
+            finish_update(home, Path(tmp) / 'previous')
+            start_installed(home)
+        elif state:
+            report('The last update was interrupted. Returning the version before it.')
+            roll_back(home, Path(tmp) / 'discard')
+        else:
+            report('The last update was interrupted before it changed the service. Starting the installed version.')
+            if backup.exists():
+                backup.rename(target)
+            record.unlink()
+            start_installed(home)
 
 
 def install(home, package, requested_port=None, accounts=None):
@@ -372,16 +413,14 @@ def install(home, package, requested_port=None, accounts=None):
                 systemctl('daemon-reload')
                 systemctl('enable', '--now', BACKUP_TIMER)
             # Without accounts an existing timer stays, because it also deletes old personal data.
-            write_file(record, COMPLETE)
+            with undisturbed():
+                write_file(record, COMPLETE)
+                finish_update(home, Path(tmp) / 'previous')
         except BaseException:
-            handlers = {name: signal.signal(name, signal.SIG_IGN) for name in STOP_SIGNALS}
-            try:
-                roll_back(home, Path(tmp) / 'discard')
-            finally:
-                for name, handler in handlers.items():
-                    signal.signal(name, handler)
+            with undisturbed():
+                if record.exists() and record.read_bytes() != COMPLETE:
+                    roll_back(home, Path(tmp) / 'discard')
             raise
-        finish_update(home, Path(tmp) / 'previous')
         clean_legacy(home, legacy)
         print(f'DeuxMots {release[:8]} ready on HTTP port {port}' + (' with accounts, for the HTTPS proxy only' if accounts else ''))
 

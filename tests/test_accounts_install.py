@@ -259,7 +259,7 @@ class AccountsInstallTest(unittest.TestCase):
         self.update()  # A failed update does not block the next one.
         self.assertNotEqual(install_api.inventory(self.home / 'deuxmots-api'), installed)
 
-    def killed(self, moment):
+    def killed(self, moment, accounts=None):
         """Stop an update without any recovery, as a power loss does."""
         rename, write = Path.rename, install_api.write_file
 
@@ -277,34 +277,106 @@ class AccountsInstallTest(unittest.TestCase):
         with patch.object(Path, 'rename', renaming), patch.object(install_api, 'write_file', writing), \
                 patch.object(install_api, 'check_guest_access', side_effect=failing), \
                 patch.object(install_api, 'roll_back'), self.assertRaises(KeyboardInterrupt):
-            self.update()
+            self.update(accounts)
 
-    def test_next_update_repairs_an_interrupted_one(self):
+    def interrupted(self, moment):
+        self.killed(moment)
+        self.systemd('stop')  # The computer lost power.
+        self.assertTrue((self.home / install_api.RECORD).exists())
+
+    def test_unused_new_version_is_undone(self):
         self.update(accounts=True)
         installed = self.new_version()
-        for moment in ('between renames', 'before the service file', 'before the check'):
-            with self.subTest(moment):
-                self.killed(moment)
-                self.systemd('stop')  # The computer restarted and the new version does not run.
-                self.assertTrue((self.home / install_api.RECORD).exists())
-                with patch.object(install_api, 'is_running', return_value=False):
-                    install_api.finish_interrupted_update(self.home)
-                self.assert_returned(installed)
-        self.killed('between renames')
+        self.interrupted('between renames')
+        install_api.finish_interrupted_update(self.home)
+        self.assert_returned(installed)
+        self.interrupted('between renames')
         self.update()
         self.assertEqual(self.viewer(), 'guest')
         self.assertNotEqual(install_api.inventory(self.home / 'deuxmots-api'), installed)
 
-    def test_running_new_version_is_not_undone(self):
+    def test_installed_new_version_is_kept_with_its_data(self):
+        self.update()
+        for moment in ('before the service file', 'before the check'):
+            with self.subTest(moment):
+                installed = self.new_version()
+                self.killed(moment, accounts=True)
+                self.systemd('stop')
+                if moment == 'before the check':
+                    self.admin('invite', 'later@example.org')  # People used it after a restart.
+                install_api.finish_interrupted_update(self.home)
+                self.assertEqual(self.viewer(), 'guest' if moment == 'before the check' else None)
+                self.assertEqual(list(self.home.glob('.deuxmots-*')), [])
+                if moment == 'before the service file':
+                    self.assertNotEqual(install_api.inventory(self.home / 'deuxmots-api'), installed)
+        self.update()  # A plain update keeps accounts on.
+        self.assertEqual(self.viewer(), 'guest')
+        self.assertIn(b'--host 127.0.0.1', self.unit.read_bytes())
+        self.assertIn('later@example.org', self.admin('list-users'))
+
+    def test_interrupted_first_installation_keeps_its_choices(self):
+        self.killed('before the check', accounts=True)
+        self.systemd('stop')
+        with ZipFile(self.bundle) as package:
+            install_api.install(self.home, package)  # Neither the port nor accounts are given again.
+        self.assertEqual(self.viewer(), 'guest')
+
+    def test_failed_version_is_not_kept_if_recovery_is_interrupted(self):
         self.update(accounts=True)
         installed = self.new_version()
-        self.killed('before the check')
-        self.viewer()
-        self.admin('invite', 'later@example.org')
+
+        def systemctl(*args, check=True):
+            if args[0] == 'stop' and (self.home / install_api.PREVIOUS).exists():
+                raise KeyboardInterrupt
+            self.systemd(*args, check=check)
+
+        with patch.object(install_api, 'check_guest_access', side_effect=RuntimeError('failed')), \
+                patch.object(install_api, 'systemctl', systemctl), self.assertRaises(KeyboardInterrupt):
+            self.update()
+        self.systemd('stop')
         install_api.finish_interrupted_update(self.home)
-        self.assertNotEqual(install_api.inventory(self.home / 'deuxmots-api'), installed)
-        self.assertIn('later@example.org', self.admin('list-users'))
-        self.assertEqual(list(self.home.glob('.deuxmots-*')), [])
+        self.assert_returned(installed)
+
+    def test_damaged_record_does_not_block_updates(self):
+        self.update(accounts=True)
+        installed = self.new_version()
+        record = self.home / install_api.RECORD
+        record.write_bytes(b'')
+        self.systemd('stop')
+        install_api.finish_interrupted_update(self.home)
+        self.assert_returned(installed)
+        for moment, kept in (('between renames', False), ('before the check', True)):
+            with self.subTest(moment):
+                self.interrupted(moment)
+                record.write_bytes(b'')
+                install_api.finish_interrupted_update(self.home)
+                self.assertEqual(self.viewer(), 'guest')
+                self.assertEqual(install_api.inventory(self.home / 'deuxmots-api') != installed, kept)
+
+    def test_full_disk_during_recovery_still_starts_the_previous_version(self):
+        self.update()
+        installed = self.new_version()
+        write, full = install_api.write_file, False
+
+        def full_disk(path, content):
+            if full and path == self.unit:
+                raise OSError('No space left on device')
+            write(path, content)
+
+        def fail(*_):
+            nonlocal full
+            full = True
+            raise RuntimeError('failed')
+
+        with patch.object(install_api, 'write_file', full_disk), patch.object(install_api, 'ready', fail), \
+                self.assertRaisesRegex(RuntimeError, 'failed'):
+            self.update()
+        self.assertIsNone(self.viewer())
+        self.assertEqual(install_api.inventory(self.home / 'deuxmots-api'), installed)
+        self.assertTrue((self.home / install_api.RECORD).exists())
+        full = False
+        install_api.finish_interrupted_update(self.home)
+        self.assert_returned(installed, viewer=None)
 
     def test_stop_after_completion_keeps_the_new_version(self):
         self.update(accounts=True)

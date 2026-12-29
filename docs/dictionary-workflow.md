@@ -313,7 +313,7 @@ previous application, and the saved data if the new version had upgraded the dat
 proxy. It keeps the user data and the daily backup, which deletes old copies.
 
 If the server loses power or the update is killed, run the same deploy command again. It first returns the
-previous version, or keeps the new one if it is already running. Until then `~/.deuxmots-previous` holds the
+previous version, or keeps the new one if that was already installed, because people may have used it. Until then `~/.deuxmots-previous` holds the
 previous application and `~/.deuxmots-update.json` the record needed to return it. Do not delete them.
 
 A systemd timer saves a checked copy every day. Keep the newest one on another computer as well. This
